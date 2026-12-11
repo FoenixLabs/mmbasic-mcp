@@ -1,0 +1,1 @@
+ $(MP_EXTRA_CC_PRE) -g -D__DEBUG -D__MPLAB_DEBUGGER_ICD4=1  -fframe-base-loclist  -x c -c -mprocessor=$(MP_PROCESSOR_OPTION)  -mips16 -O2 -Wall   -DXPRJ_MX170=$(CND_CONF)    $(COMPARISON_BUILD)  -funsigned-char -G3 -minterlink-compressed   G:\MMBasic\Micromite\General\Flash.c

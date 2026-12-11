@@ -1,0 +1,1 @@
+ $(MP_EXTRA_CC_PRE) -g -D__DEBUG -D__MPLAB_DEBUGGER_ICD4=1  -fframe-base-loclist  -x c -c -mprocessor=$(MP_PROCESSOR_OPTION)  -O2   -DXPRJ_MX170=$(CND_CONF)    $(COMPARISON_BUILD)  -funsigned-char -G1 -minterlink-compressed -Wno-strict-aliasing   G:\MMBasic\Micromite\General\External.c

@@ -1,0 +1,301 @@
+--- a/GAUNTLET.BAS
++++ b/GAUNTLET.BAS
+@@ -10,4 +10,5 @@
+ #INCLUDE "SOUND.INC"
+ #INCLUDE "MCP.INC"
++#INCLUDE "NATIVE.INC"
+ 
+ GoTo INIT
+@@ -32,6 +33,6 @@
+  X=MM.HRES-34: Y=40+(n-1)*76
+  PAGE WRITE 0: BLIT COPY (PType(n)-1)*34,170,X,Y,30,30,#12,4
+- BOX X-33,Y+2,9,30,0,RGB(0,0,0),RGB(0,0,0)
+- BOX X-13,Y+2,9,30,0,RGB(0,0,0),RGB(0,0,0)
++ BOX X-33,Y+2,9,30,0,portPanelBlack%,portPanelBlack%
++ BOX X-13,Y+2,9,30,0,portPanelBlack%,portPanelBlack%
+  PrintG(x-38,y+ 3,str$(Cmag(n)))
+  PrintG(x-38,y+13,str$(Csht(n)))
+@@ -41,5 +42,5 @@
+  PrintG(x-18,y+23,str$(Cshs(n)))
+  PrintG(x-12-Len(PlName$(n))*3,y+65,PlName$(n))
+- Box x-7-Len(PlName$(n))*3,y+65,1,8,1,rgb(0,0,0),rgb(0,0,0)
++ Box x-7-Len(PlName$(n))*3,y+65,1,8,1,portPanelBlack%,portPanelBlack%
+  A$="ROOM "+STR$(room)
+  PrintG(x-12-Len(A$)*3,27,A$)
+@@ -51,4 +52,5 @@
+ Sub PutSpriteChar(spr,pl,xtt,ytt)
+  spr=spr+(PType(pl)-1)*40
++ IF portNative% THEN SPRITE QUEUE 1+spr,xtt,ytt: EXIT SUB
+  YTp=FIX(SPR*17/306)*17
+  XTp=(SPR MOD 18)*17
+@@ -78,4 +80,12 @@
+   CASE 799: PGs=9:WRs=1: SPRt=11+difwall
+  END SELECT
++ IF portNative% THEN
++  SELECT CASE PGs
++   CASE 12: SPRITE QUEUE 1+SPRt,X,Y
++   CASE 8: SPRITE QUEUE 513+SPRt,X,Y
++   CASE 9: SPRITE QUEUE 769+SPRt,X,Y
++  END SELECT
++  EXIT SUB
++ ENDIF
+  IF WRX>0 THEN WRs=WRX
+  IF PGs=1 THEN PGs=0
+@@ -113,4 +123,5 @@
+ test=INSTR(UCASE$(MM.CMDLINE$),"--SMOKE")>0
+ portSilent%=INSTR(UCASE$(MM.CMDLINE$),"--SILENT")>0
++portNative%=INSTR(UCASE$(MM.CMDLINE$),"--BLIT")=0
+ OPTION KEYBOARD RAW
+ music=1:copyright=0
+@@ -132,5 +143,5 @@
+ t=0: tt=0: ttt=0
+ DIM portBase%(37,37),portColl%(37,37),portTile%(255),portSeen%(255)
+-Dim st(37,37),ModMus$(20,1)
++Dim st(37,37),ModMus$(20,1),portEnergy%(4)
+ Dim xe(maxg+3),ye(maxg+3), xh(maxg+3),yh(maxg+3),lv(maxg+3)
+ Dim ae(maxg+3),te(maxg+3), ce(maxg+3),en(maxg+3),EaIni(maxg+3)
+@@ -254,7 +265,11 @@
+ PAGE WRITE #9: CLS: LOAD PNG "./IMAGES/WALLS.PNG",,-17*0,8
+ 
+-PAGE WRITE #10
+-FRAMEBUFFER CREATE 640,640
+-FRAMEBUFFER WRITE
++IF portNative% THEN
++ NativeImages
++ELSE
++ PAGE WRITE #10
++ FRAMEBUFFER CREATE 640,640
++ FRAMEBUFFER WRITE
++ENDIF
+ 
+ GoTo START_STAGE
+@@ -280,4 +295,5 @@
+ 'SCAN MAP AND DRAW EACH BLOCK FOR FRAMEBUFFER
+ Sub Map_FrameBuffer
++ IF portNative% THEN NativeRoom: EXIT SUB
+  LOCAL portWidth%,portHeight%,portSpan%,col%,row%,kind%,tx%,ty%
+  FRAMEBUFFER WRITE
+@@ -375,10 +391,18 @@
+      SELECT CASE st(yyz,xxz)
+       CASE  0,434:
+-       FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
+-       BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++       IF portNative% THEN
++        RestoreNativeTile(xxz,yyz,st(yyz,xxz))
++       ELSE
++        FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
++        BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++       ENDIF
+        if clmap=1 or clmap=3 then BlockStage(xxz,yyz,-1)
+       CASE <0: 
+-       FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
+-       BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++       IF portNative% THEN
++        RestoreNativeTile(xxz,yyz,st(yyz,xxz))
++       ELSE
++        FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
++        BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++       ENDIF
+        PutExplosion(abs(st(yyz,xxz)),xx*16-SCX,yy*16-SCY):st(yyz,xxz)=0
+        if clmap=3 then BlockStage(xxz,yyz,-1)
+@@ -400,10 +424,18 @@
+    SELECT CASE st(yyz,xxz)
+     CASE  0:
+-     FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
+-     BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++     IF portNative% THEN
++      RestoreNativeTile(xxz,yyz,0)
++     ELSE
++      FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
++      BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++     ENDIF
+      if clmap=1 or clmap=3 then BlockStage(xxz,yyz,-1)
+     CASE <0: 
+-     FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
+-     BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++     IF portNative% THEN
++      RestoreNativeTile(xxz,yyz,0)
++     ELSE
++      FRAMEBUFFER WRITE: BOX xxz*16,yyz*16,16,16,0,,RGB(0,0,0)
++      BLIT COPY xxz*16,yyz*16,xxz*16,yyz*16,16,16,#15
++     ENDIF
+      PutExplosion(abs(st(yyz,xxz)),xx*16-SCX,yy*16-SCY):st(yyz,xxz)=0
+      if clmap=3 then BlockStage(xxz,yyz,-1)
+@@ -474,4 +506,5 @@
+ 
+ pl=PLN ' RESET TO START LOGIC FROM FIRST PLAYER
++portBlast%=0
+ sgxE=0: sgyE=0 ' TO MOVE OBJECTS WITH THE SCREEN SCROLL
+ MOVED=0 ' SOMEONE SCROLLED THE SCREEN?
+@@ -520,6 +553,10 @@
+ ' MAGIC
+ If ka$="M" And bomb(pl)>0 Then
+- For t=1 To maxg:If ae(t)>0 Then PutSprite(432,xe(t),ye(t),3)
+- Next t
++ FOR t=1 TO maxg
++  IF ae(t)>0 AND (NOT portNative% OR portBlast%<16) THEN
++   PutSprite(432,xe(t),ye(t),3)
++   INC portBlast%
++  ENDIF
++ NEXT t
+  updOSD=1:bomb(pl)=bomb(pl)-1
+  PlaySample(22,22050): FixEnemies(-1,pl)
+@@ -1062,5 +1099,9 @@
+    portArt%=CINT(ce(t)+lv(t)*10000-200) MOD 1000
+   endif
+-  BLIT COPY (portArt% MOD 18)*17,(portArt%\18)*17,xe(t),ye(t),16,16,#5,4
++  IF portNative% THEN
++   SPRITE QUEUE 257+portArt%,xe(t),ye(t)
++  ELSE
++   BLIT COPY (portArt% MOD 18)*17,(portArt%\18)*17,xe(t),ye(t),16,16,#5,4
++  ENDIF
+  Endif
+ Next t
+@@ -1102,4 +1143,8 @@
+ 
+ ' COPY FLOOR+STAGE+SPRITES TO BUFFER
++IF portNative% THEN
++ IF MOVED>0 OR portFrame%=0 THEN LAYER SCROLL 0,(px+1)*16+SCX,(py+1)*16+SCY
++ SPRITE PRESENT 3
++ELSE
+ PAGE WRITE 1 'FLOOR + STAGE + SPRITES BUFFER
+ 
+@@ -1127,4 +1172,5 @@
+ ' CLEAR SPRITES PAGE
+ PAGE WRITE #3: CLS
++ENDIF
+ 
+ PAGE WRITE 0
+@@ -1133,9 +1179,13 @@
+ for ttt=PLN to PLQ
+  T=MM.HRES-81: TT=74+(ttt-1)*76
+- printG(T+8,TT,RIGHT$("000"+STR$(int(energy(ttt))),4)+"/"+RIGHT$("000"+STR$(maxen(ttt)),4))
++ portDisplayEnergy%=INT(energy(ttt))
++ IF NOT portNative% OR portEnergy%(ttt)<>portDisplayEnergy% THEN
++  portEnergy%(ttt)=portDisplayEnergy%
++  printG(T+8,TT,RIGHT$("000"+STR$(portDisplayEnergy%),4)+"/"+RIGHT$("000"+STR$(maxen(ttt)),4))
++ ENDIF
+  if UpdOSD=1 then
+   printG(T,TT+20,"$"+RIGHT$("00000"+STR$(score(ttt)),6))
+    'KEY=4: BOMB=2
+-  box T+4,TT+10,72,10,1,RGB(0,0,0),RGB(0,0,0)
++  box T+4,TT+10,72,10,1,portPanelBlack%,portPanelBlack%
+   IF KEY(ttt)>0 THEN FOR I=1 TO KEY(ttt): printG(T+(I-1)*6,TT+10, "\"): NEXT I
+   IF BOMB(ttt)>0 THEN FOR I=1 TO BOMB(ttt): printG(T+60-(I-1)*6,TT+10, "#"): NEXT I
+@@ -1147,6 +1197,8 @@
+ 
+ ' DEBUG INFO
+-printG(T,   MM.VRES-8,RIGHT$("0"+STR$(fps),2))
+-printG(T+30,MM.VRES-8,RIGHT$("0"+STR$(cntg),2))
++IF NOT portNative% OR portFrame% MOD 15=1 THEN
++ printG(T,   MM.VRES-8,RIGHT$("0"+STR$(fps),2))
++ printG(T+30,MM.VRES-8,RIGHT$("0"+STR$(cntg),2))
++ENDIF
+ 
+ ' CALL FIRST VOICE OVERS
+@@ -1167,4 +1219,8 @@
+ START_STAGE:
+ 
++IF portNative% THEN
++ TILEMAP SHOW 0,0
++ SPRITE PRESENT 3
++ENDIF
+ PAGE WRITE 1: CLS
+ PAGE WRITE #10: CLS
+@@ -1195,8 +1251,15 @@
+ nextroom=0:refresh=1
+  updOSD=1
+-PAGE WRITE 0: CLS RGB(0,0,0): LOAD PNG "./IMAGES/PANEL.PNG",MM.HRES-79,0
++PAGE WRITE 0: CLS RGB(0,0,0)
++portPanelBlack%=0
++IF portNative% THEN
++ portPanelBlack%=RGB(0,0,1)
++ BOX 240,0,80,240,0,,portPanelBlack%
++ENDIF
++LOAD PNG "./IMAGES/PANEL.PNG",MM.HRES-79,0
+ 
+ FOR T=PLN TO PLQ
+  FixEnemies(3,T)
++ portEnergy%(t)=-1
+  PanelStatus(PType(T),T)
+  Plu(T)=0:Pld(T)=0:Pll(T)=0:Plr(T)=1
+--- a/ENEMIES.INC
++++ b/ENEMIES.INC
+@@ -110,5 +110,12 @@
+     'DAMAGE ON PLAYER - PLAYER'S ARMOR
+    if tee=1 or swi=0 then HurtSound(PType(pl)): Energy(pl)=Energy(pl)-(tee*5)+(Carm(pl)*tee)/2:refresh=1
+-   If cee<=399 Then atlas%=CINT(cee+Ean+lev-200) MOD 1000: BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xt,yt,16,16,#5,4
++   If cee<=399 Then
++    atlas%=CINT(cee+Ean+lev-200) MOD 1000
++    IF portNative% THEN
++     SPRITE QUEUE 257+atlas%,xt,yt
++    ELSE
++     BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xt,yt,16,16,#5,4
++    ENDIF
++   ENDIF
+     'PutSpriteEnemy(cee+Ean+lev,xt,yt)
+ 
+@@ -126,5 +133,12 @@
+    '** FREE ENEMY - NO COLLISION **
+   Else
+-    If en(n)>0 Then atlas%=CINT(cee+Ean+lev-200) MOD 1000: BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xa,ya,16,16,#5,4
++    If en(n)>0 Then
++     atlas%=CINT(cee+Ean+lev-200) MOD 1000
++     IF portNative% THEN
++      SPRITE QUEUE 257+atlas%,xa,ya
++     ELSE
++      BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xa,ya,16,16,#5,4
++     ENDIF
++    ENDIF
+     If tee<>13 Then st(yb,xb)=cee+5000
+   EndIf
+@@ -151,5 +165,10 @@
+    END SELECT
+     'PutSpriteEnemy(tt+lev,xa,ya)
+-   atlas%=CINT(tt+lev-200) MOD 1000: BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xa,ya,16,16,#5,4
++   atlas%=CINT(tt+lev-200) MOD 1000
++   IF portNative% THEN
++    SPRITE QUEUE 257+atlas%,xa,ya
++   ELSE
++    BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xa,ya,16,16,#5,4
++   ENDIF
+     'DEFINE GENERATOR TYPE
+    gtp=1000 'GHOST AND GRUNT GENERATORS
+@@ -194,5 +213,10 @@
+   EndIf
+    'PutSpriteEnemy(cee+lev,xa,ya)
+-  atlas%=CINT(cee+lev-200) MOD 1000: BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xa,ya,16,16,#5,4
++  atlas%=CINT(cee+lev-200) MOD 1000
++  IF portNative% THEN
++   SPRITE QUEUE 257+atlas%,xa,ya
++  ELSE
++   BLIT COPY (atlas% MOD 18)*17,(atlas%\18)*17,xa,ya,16,16,#5,4
++  ENDIF
+  EndIf
+  xe(n)=xa:ye(n)=ya: ce(n)=cee: en(n)=enn: lv(n)=fix(lev/1000)
+--- a/PRINT.INC
++++ b/PRINT.INC
+@@ -44,8 +44,13 @@
+ '-- FONTS IN-GAME --
+ Sub PrintG(x,y,st$)
++ IF portNative% THEN BOX x+6,y,LEN(st$)*6,8,0,,portPanelBlack%
+  FOR L_T = 1 TO LEN(st$)
+   LXt=(ASC(mid$(st$,L_T,1))-32)*6
+   LYt=170: IF LXt>318 THEN LXt=LXt-318:LYt=178
+-  BLIT COPY LXt,LYt,x+L_T*6,y,6,8,#8,0
++  IF portNative% THEN
++   BLIT COPY LXt,LYt,x+L_T*6,y,6,8,#8,4
++  ELSE
++   BLIT COPY LXt,LYt,x+L_T*6,y,6,8,#8,0
++  ENDIF
+  NEXT L_T
+ End Sub
+--- a/SOUND.INC
++++ b/SOUND.INC
+@@ -30,5 +30,5 @@
+  PrWav=0
+  ON ERROR SKIP 1
+- IF ModMus$(m,0)="Mazes of Gauntlet" THEN
++ IF MM.INFO$(DEVICE)="mcp-gen2" AND ModMus$(m,0)="Mazes of Gauntlet" AND MM.INFO(EXISTS FILE "./MOD/Mazes of Gauntlet.mp3") THEN
+   PLAY MP3 "./MOD/Mazes of Gauntlet.mp3"
+  ELSE
