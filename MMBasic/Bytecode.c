@@ -2808,7 +2808,16 @@ static void record_span(char *stmt_ptr, uint16_t pc_start, uint16_t pc_end, uint
 static void pass2_compile_range(char *start, bool top_level, int16_t rout_id)
 {
     char *p = start;
+    uint32_t start_off = prog_off(start);
     uint16_t line_idx = 0;
+    if (McpAot.lines_len > 0) {
+        uint16_t lo = 0, hi = McpAot.lines_len;
+        while (lo < hi) {
+            uint16_t mid = (uint16_t)(lo + (hi - lo) / 2);
+            if (McpAot.lines[mid] <= start_off) { line_idx = mid; lo = mid + 1; }
+            else hi = mid;
+        }
+    }
     cc.cur_rout = rout_id;
     cc.if_sp = cc.for_sp = cc.do_sp = cc.sel_sp = 0;
 

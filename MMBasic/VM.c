@@ -38,6 +38,7 @@ typedef struct {
     uint8_t entered_from_legacy;
     uint8_t is_interrupt;
     uint8_t has_prev_sub;
+    uint8_t clear_vartbl;
     uint8_t ret_type;
     uint32_t ret_val;
     uint16_t fun_var_slot;
@@ -537,6 +538,69 @@ static char *advance_to_body_stmt(char *scan)
         if (*scan == T_LABEL) scan += (unsigned char)scan[1] + 2;
     }
     return scan;
+}
+
+static int vm_find_sub_by_body(const char *target_stmt, uint16_t *out_rout_id)
+{
+    char *scan = advance_to_body_stmt((char *)target_stmt);
+    if (!scan || scan < (char *)ProgMemory || scan >= (char *)ProgMemory + PROG_FLASH_SIZE)
+        return 0;
+    uint32_t boff = (uint32_t)(scan - (char *)ProgMemory);
+    for (uint16_t s = 0; s < McpAot.routines_len; s++) {
+        const McpVmRoutine *r = &McpAot.routines[s];
+        if (!r->is_fun && r->body_off == boff) {
+            *out_rout_id = s;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void vm_bind_fast_sub_frame_from_vartbl(VmCallFrame *fr, uint16_t s, bool include_ret_slot)
+{
+    const McpVmRoutine *r = &McpAot.routines[s];
+    uint16_t need = (uint16_t)(r->local_count + (include_ret_slot ? 1u : 0u));
+    if (!r->tier_fast || vm_local_top + need > VM_FAST_CELL_POOL) return;
+
+    uint16_t base = vm_local_top;
+    uint16_t offset = include_ret_slot ? 1u : 0u;
+    if (include_ret_slot) {
+        char rname[MAXVARLEN + 1];
+        char *h = (char *)ProgMemory + r->header_off;
+        skipspace(h);
+        int rl = 0;
+        while (isalnum((unsigned char)*h) || *h == '_') {
+            if (rl < MAXVARLEN) rname[rl++] = *h;
+            h++;
+        }
+        rname[rl] = 0;
+        int fn_slot = McpFindVariableSlot(rname, McpVariableBucket(rname, (unsigned)rl));
+        fr->fun_var_slot = (uint16_t)(fn_slot >= 0 ? fn_slot : 0);
+        vm_fast_cells[base] = 0;
+        vm_fast_ptrs[base] = &vm_fast_cells[base];
+    }
+    for (uint8_t i = 0; i < r->local_count; i++) {
+        uint16_t cell = base + offset + i;
+        if (i < r->param_count) {
+            const McpVmLocalDesc *ld = &McpAot.locals_pool[r->local_start + i];
+            int ps = McpFindVariableSlot(ld->name, ld->bucket);
+            if (ps >= 0) {
+                vm_fast_ptrs[cell] = (vartbl[ps].type & T_PTR)
+                    ? (uint32_t *)vartbl[ps].val.ia
+                    : (uint32_t *)&vartbl[ps].val;
+            } else {
+                vm_fast_cells[cell] = 0;
+                vm_fast_ptrs[cell] = &vm_fast_cells[cell];
+            }
+        } else {
+            vm_fast_cells[cell] = 0;
+            vm_fast_ptrs[cell] = &vm_fast_cells[cell];
+        }
+    }
+    fr->is_vartbl = 0;
+    fr->clear_vartbl = 1;
+    vm_local_base = base;
+    vm_local_top = base + need;
 }
 
 static int vm_try_enter_interrupt_sub(const char *target_stmt, uint16_t *out_pc)
@@ -1910,11 +1974,13 @@ L_RET_SUB: {
 
     if (TempMemoryIsChanged) ClearTempMemory();
     if (fr->has_prev_sub) memcpy(CurrentSubFunName, fr->prev_sub_name, sizeof(CurrentSubFunName));
-    if (fr->is_vartbl) {
+    if (fr->is_vartbl || fr->clear_vartbl) {
         ClearVars(LocalIndex--);
         vm_local_epoch++;
     } else {
         LocalIndex--;
+    }
+    if (!fr->is_vartbl) {
         vm_local_base = fr->prev_local_base;
         vm_local_top = fr->prev_local_top;
     }
@@ -1992,10 +2058,10 @@ L_LEGACY_CMD: {
     vm_sp = (uint16_t)(sp - vm_stack);
     vm_active_pc = NULL;
     int prev_gosub = gosubindex;
-    bool maybe_legacy_sub = false;
+    char saved_sub_name[MAXVARLEN + 1];
+    memcpy(saved_sub_name, CurrentSubFunName, sizeof(saved_sub_name));
 
     if (ls->sub_idx != UINT16_MAX) {
-        maybe_legacy_sub = true;
         DefinedSubFun(false, stmt, ls->sub_idx, NULL, NULL, NULL, NULL);
     } else if (ls->cmd_idx != UINT16_MAX) {
         cmdtoken = ls->cmd_idx + C_BASETOKEN;
@@ -2006,7 +2072,6 @@ L_LEGACY_CMD: {
     } else {
         int sub_i = FindSubFun(stmt, false);
         if (sub_i >= 0) {
-            maybe_legacy_sub = true;
             DefinedSubFun(false, stmt, sub_i, NULL, NULL, NULL, NULL);
         } else {
             error("Unknown command");
@@ -2021,7 +2086,6 @@ L_LEGACY_CMD: {
             break;
         }
         nextstmt = ins.next;
-        if (ins.opcode == MCP_VM_SUB) maybe_legacy_sub = true;
         McpVmDispatch(&ins, true);
         if (!single_span && ins.opcode == MCP_VM_COMMAND &&
             commandtbl[ins.id].fptr == cmd_on && OptionErrorSkip > 0)
@@ -2070,20 +2134,26 @@ L_LEGACY_CMD: {
         pc = McpAot.code + target_pc;
         DISPATCH_NEXT();
     }
-    if (maybe_legacy_sub && gosubindex == prev_gosub + 1 && gosubstack[gosubindex - 1] == expected_next &&
-        pc_for_stmt(nextstmt, &target_pc)) {
+    uint16_t sub_id = 0;
+    if (gosubindex == prev_gosub + 1 && gosubstack[gosubindex - 1] != NULL &&
+        vm_find_sub_by_body(nextstmt, &sub_id)) {
         if (vm_fp >= VM_MAX_FRAMES) error("Too many nested SUB/FUN");
+        target_pc = McpAot.routines[sub_id].entry_pc;
         VmCallFrame *fr = &vm_frames[vm_fp++];
         memset(fr, 0, sizeof(*fr));
         fr->ret_pc = (uint16_t)((pc - McpAot.code) + 1);
         fr->ret_sp = (uint16_t)(sp - vm_stack);
+        fr->rout_id = sub_id;
         fr->prev_local_base = vm_local_base;
         fr->prev_local_top = vm_local_top;
         fr->prev_forindex = (uint16_t)forindex;
         fr->prev_doindex = (uint16_t)doindex;
         fr->prev_gosubindex = (uint16_t)prev_gosub;
         fr->pinned_slot = vm_stmt_pin;
+        fr->has_prev_sub = 1;
+        memcpy(fr->prev_sub_name, saved_sub_name, sizeof(fr->prev_sub_name));
         fr->is_vartbl = 1;
+        vm_bind_fast_sub_frame_from_vartbl(fr, sub_id, false);
         vm_stmt_pin = -1;
         if (single_span) {
             uint16_t ret_pc = fr->ret_pc;
@@ -2208,39 +2278,12 @@ void McpRunProgram(char *entry_pc)
                     fr->prev_doindex = (uint16_t)doindex;
                     fr->prev_gosubindex = (uint16_t)gosubindex;
                     fr->pinned_slot = -1;
-                    fr->is_vartbl = r->tier_fast ? 0 : 1;
+                    fr->is_vartbl = 1;
                     fr->is_fun = r->is_fun;
                     fr->entered_from_legacy = 1;
                     fr->ret_type = r->return_type;
-                    if (r->tier_fast && vm_local_top + 1 + r->local_count <= VM_FAST_CELL_POOL) {
-                        uint16_t base = vm_local_top;
-                        char rname[MAXVARLEN + 1];
-                        char *h = (char *)ProgMemory + r->header_off;
-                        skipspace(h);
-                        int rl = 0;
-                        while (isalnum((unsigned char)*h) || *h == '_') {
-                            if (rl < MAXVARLEN) rname[rl++] = *h;
-                            h++;
-                        }
-                        rname[rl] = 0;
-                        int fn_slot = McpFindVariableSlot(rname, McpVariableBucket(rname, (unsigned)rl));
-                        fr->fun_var_slot = (uint16_t)(fn_slot >= 0 ? fn_slot : 0);
-                        vm_fast_cells[base] = 0;
-                        vm_fast_ptrs[base] = &vm_fast_cells[base];
-                        for (uint8_t i = 0; i < r->local_count; i++) {
-                            uint16_t cell = base + 1 + i;
-                            if (i < r->param_count) {
-                                const McpVmLocalDesc *ld = &McpAot.locals_pool[r->local_start + i];
-                                int ps = McpFindVariableSlot(ld->name, ld->bucket);
-                                vm_fast_ptrs[cell] = (ps >= 0) ? (uint32_t *)&vartbl[ps].val : &vm_fast_cells[cell];
-                            } else {
-                                vm_fast_cells[cell] = 0;
-                                vm_fast_ptrs[cell] = &vm_fast_cells[cell];
-                            }
-                        }
-                        vm_local_base = base;
-                        vm_local_top = base + 1 + r->local_count;
-                    }
+                    vm_bind_fast_sub_frame_from_vartbl(fr, s, true);
+                    fr->clear_vartbl = 0;
                     start_pc = r->entry_pc;
                     pushed_legacy_frame = true;
                     stop_fp = vm_fp - 1;
