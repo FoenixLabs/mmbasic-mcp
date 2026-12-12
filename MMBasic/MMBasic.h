@@ -260,6 +260,7 @@ void MIPS16 ClearProgram(void);
 void *DoExpression(char *p, int *t);
 char *evaluate(char *p, MMFLOAT *fa, MMINT *ia, char **sa, int *ta, int noerror);
 char *doexpr(char *p, MMFLOAT *fa, MMINT *ia, char **sa, int *oo, int *t);
+char *getvalue(char *p, MMFLOAT *fa, MMINT *ia, char **sa, int *oo, int *t);
 MMFLOAT getnumber(char *p);
 MMINT getinteger(char *p);
 int getint(char *p, int min, int max);

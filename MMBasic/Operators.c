@@ -156,15 +156,18 @@ void op_mod(void) {
 
 MMINT compare(void) {
     MMINT r;
-    MMFLOAT f;
     if(targ & T_NBR) {
-      f = farg1 - farg2;
+#if defined(MCP)
+        r = McpFastFloatCompare(farg1, farg2);
+#else
+        MMFLOAT f = farg1 - farg2;
         if(f > 0)
             r = 1;
         else if(f < 0)
             r = -1;
         else
             r = 0;
+#endif
     }
   else
         if(targ & T_INT)

@@ -66,7 +66,11 @@ void fun_abs(void) {
 #endif
     p = evaluate(ep, &f, &integer, &s, &targ, false);                   // get the value and type of the argument
     if(targ & T_NBR)
+#if defined(MCP)
+        fret = McpFastFloatAbs(f);
+#else
         fret = fabsf(f);
+#endif
     else {
 #if defined(MCP)
         if(!(targ & T_INT)) error("Expected a number");
@@ -126,8 +130,12 @@ void fun_cint(void) {
 
 // return the cosine of a number in radians
 void fun_cos(void) {
-  fret = cosf(getnumber(ep));
+  MMFLOAT f = getnumber(ep);
     targ = T_NBR;
+#if defined(MCP)
+    if(McpFloatMathAvailable && McpTryFloatMath(MCP_FLOAT_COS, f, 0, &fret)) return;
+#endif
+  fret = cosf(f);
 }
 
 
@@ -236,7 +244,13 @@ void fun_int(void) {
     int type = T_NOTYPE;
     void *value = DoExpression(ep, &type);
     if(type & T_STR) error("Expected a number");
-    iret = type & T_INT ? *(MMINT *)value : FloatToInteger(floorf(*(MMFLOAT *)value));
+    if(type & T_INT) {
+        iret = *(MMINT *)value;
+    } else {
+        int ok = 0;
+        MMINT fast = (MMINT)McpFastFloorToInt32(*(MMFLOAT *)value, &ok);
+        iret = ok ? fast : FloatToInteger(floorf(*(MMFLOAT *)value));
+    }
 #else
   iret = floorf(getnumber(ep));
 #endif
@@ -251,7 +265,13 @@ void fun_fix(void) {
     int type = T_NOTYPE;
     void *value = DoExpression(ep, &type);
     if(type & T_STR) error("Expected a number");
-    iret = type & T_INT ? *(MMINT *)value : FloatToInteger(truncf(*(MMFLOAT *)value));
+    if(type & T_INT) {
+        iret = *(MMINT *)value;
+    } else {
+        int ok = 0;
+        MMINT fast = (MMINT)McpFastTruncToInt32(*(MMFLOAT *)value, &ok);
+        iret = ok ? fast : FloatToInteger(truncf(*(MMFLOAT *)value));
+    }
 #else
   iret = getnumber(ep);
 #endif
@@ -403,8 +423,12 @@ void fun_sgn(void) {
 // Return the sine of the argument 'number' in radians.
 // n = SIN( number )
 void fun_sin(void) {
-  fret = sinf(getnumber(ep));
+  MMFLOAT f = getnumber(ep);
     targ = T_NBR;
+#if defined(MCP)
+    if(McpFloatMathAvailable && McpTryFloatMath(MCP_FLOAT_SIN, f, 0, &fret)) return;
+#endif
+  fret = sinf(f);
 }
 
 

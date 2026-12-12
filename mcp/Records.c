@@ -74,6 +74,30 @@ size_t McpRecordSize(int id)
     return active_records.types[id - 1]->size;
 }
 
+int McpLookupRecordMember(int id, const char *upper_name, size_t *offset, int *field_type,
+                          int *field_record, int *capacity, int *dimensions,
+                          short *upper, size_t *stride)
+{
+    if (!record_types_ready || id <= 0 || id > active_records.count) return 0;
+    const struct record_type *rec = active_records.types[id - 1];
+    for (int i = 0; i < rec->count; i++) {
+        const struct record_member *m = &rec->members[i];
+        if (!strcmp(m->name, upper_name)) {
+            if (offset) *offset = m->offset;
+            if (field_type) *field_type = m->type;
+            if (field_record) *field_record = m->record;
+            if (capacity) *capacity = m->capacity;
+            if (dimensions) *dimensions = m->dimensions;
+            if (upper) {
+                for (int d = 0; d < MAXDIM; d++) upper[d] = (short)m->upper[d];
+            }
+            if (stride) *stride = m->stride;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void clear_record_table(struct record_table *table)
 {
     while (table->count) FreeMemory(table->types[--table->count]);

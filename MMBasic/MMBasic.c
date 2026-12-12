@@ -134,8 +134,29 @@ int McpArrayUsedByCaller(int index)
 {
     for(struct array_use *use = array_use ? array_use->caller : NULL; use; use = use->caller)
         if(use->slots[index / 8] & (1u << (index % 8))) return true;
+#if defined(MCP_BYTECODE)
+    if(McpVmArrayInUse(index)) return true;
+#endif
     return false;
 }
+
+#if defined(MCP_BYTECODE)
+void McpInvalidateGlobals(void)
+{
+    McpGlobalEpoch++;
+}
+
+void McpEnterVmErrorGuard(jmp_buf *target, jmp_buf **prev)
+{
+    *prev = error_target;
+    error_target = target;
+}
+
+void McpRestoreVmErrorGuard(jmp_buf *prev)
+{
+    error_target = prev;
+}
+#endif
 #else
 jmp_buf ErrNext;                                                    // longjump to recover from an error and continue
 #endif
@@ -282,6 +303,11 @@ void ExecuteProgram(char *p) {
     skipspace(p);                                                   // just in case, skip any white space
     while(1) {
 #if defined(MCP) && defined(MCP_BYTECODE)
+        if(!TraceOn && !McpAot.failed && p >= (char *)ProgMemory && p < (char *)ProgMemory + PROG_FLASH_SIZE) {
+            McpRunProgram(p);
+            if(!McpAot.failed && !TraceOn) return;
+            if(TraceOn && nextstmt) p = nextstmt;
+        }
         struct McpVmStatement instruction = McpVmFetch(p);
         if(instruction.line) {
             CurrentLinePtr = instruction.line;
@@ -1450,7 +1476,6 @@ char *getCstring(char *p) {
 
 
 
-#if !defined(MCP) || !defined(MCP_BYTECODE)
 // recursively evaluate an expression observing the rules of operator precedence
 char *doexpr(char *p, MMFLOAT *fa, MMINT *ia, char **sa, int *oo, int *ta) {
     MMFLOAT fa1, fa2;
@@ -1504,10 +1529,6 @@ char *doexpr(char *p, MMFLOAT *fa, MMINT *ia, char **sa, int *oo, int *ta) {
     }
 }
 
-
-
-#endif
-
 #if defined(MCP)
 enum McpIntegerStatus McpDecodeBasedInteger(char **p, MMINT *result) {
     char *text = *p + 1;
@@ -1539,15 +1560,12 @@ MMINT McpParseBasedInteger(char **p) {
     return result;
 }
 
-#if !defined(MCP_BYTECODE)
 static bool decimal_operand(char *p) {
     skipspace(p);
     return isdigit(*p) || *p == '.';
 }
 #endif
-#endif
 
-#if !defined(MCP) || !defined(MCP_BYTECODE)
 // get a value, either from a constant, function or variable
 // also returns the next operator to the right of the value or E_END if no operator
 char *getvalue(char *p, MMFLOAT *fa, MMINT *ia, char **sa, int *oo, int *ta) {
@@ -1766,12 +1784,6 @@ char *getvalue(char *p, MMFLOAT *fa, MMINT *ia, char **sa, int *oo, int *ta) {
     return p;
 }
 
-
-
-
-
-#endif
-
 // search through program memory looking for a line number. Stops when it has a matching or larger number
 // returns a pointer to the T_NEWLINE token or a pointer to the two zero characters representing the end of the program
 char *findline(int nbr, int mustfind) {
@@ -1955,9 +1967,12 @@ routines for storing and manipulating variables
 #if defined(MCP)
 // Index live slots by the first four bytes of their padded, uppercase names.
 // Links hold slot numbers plus one so zero can mark the end of a bucket.
-enum { VARIABLE_BUCKETS = 256 };
+enum { VARIABLE_BUCKETS = 256, MCP_LOCAL_LEVELS = 64 };
 static uint16_t variable_head[VARIABLE_BUCKETS], variable_next[MAXVARS];
 static uint32_t live_variables[(MAXVARS + 31) / 32];
+static uint16_t local_var_head[MCP_LOCAL_LEVELS], local_var_next[MAXVARS];
+static int max_local_level;
+static int local_var_overflow;
 
 static int highest_free_variable(void)
 {
@@ -1999,6 +2014,8 @@ static void lookup_variable(const char *name, int namelen, uint32_t prefix, unsi
 
 #if defined(MCP_BYTECODE)
 uint32_t McpVariableVersions[VARIABLE_BUCKETS];
+uint32_t McpGlobalVersions[VARIABLE_BUCKETS];
+uint32_t McpGlobalEpoch = 1;
 
 unsigned McpVariableBucket(const char *name, unsigned length)
 {
@@ -2025,6 +2042,60 @@ int McpFindVariableSlot(const char *name, unsigned bucket)
     lookup_variable(upper, length, prefix, bucket, &local, &global);
     return local >= 0 ? local : global;
 }
+
+void *McpFindOrCreateFastVar(McpVmVar *v, int is_write, int is_create, int expected_type)
+{
+    const char *upper_name = McpAot.var_names + v->name_off;
+    uint32_t prefix = 0;
+    unsigned len = v->name_len;
+    memcpy(&prefix, upper_name, len < 4 ? len : 4);
+    int local = -1, global = -1;
+    lookup_variable(upper_name, (int)len, prefix, v->bucket, &local, &global);
+    int slot = (v->flags & VM_VAR_GLOBAL)
+        ? ((LocalIndex == 0) ? local : global)
+        : (local >= 0 ? local : global);
+    if (slot < 0) {
+        if (!is_create && OptionExplicit) error("$ not declared", upper_name);
+        if (v->flags & VM_VAR_IS_ARRAY) error("Array not dimensioned");
+        char buf[MAXVARLEN + 4];
+        memcpy(buf, upper_name, len);
+        if (expected_type == T_INT) buf[len++] = '%';
+        else if (expected_type == T_NBR) buf[len++] = '!';
+        else if (expected_type == T_STR) buf[len++] = '$';
+        buf[len] = 0;
+        int saved_local = LocalIndex;
+        if (v->flags & VM_VAR_GLOBAL) LocalIndex = 0;
+        findvar(buf, V_FIND);
+        LocalIndex = saved_local;
+        slot = VarIndex;
+    }
+    struct s_vartbl *var = &vartbl[slot];
+    if ((var->type & T_CONST) && is_write) error("Cannot change a constant");
+    v->slot = (uint16_t)slot;
+    v->resolved_type = (uint8_t)TypeMask(var->type);
+    v->max_len = var->size;
+    memcpy(v->dims, var->dims, sizeof(v->dims));
+    int nd = 0;
+    while (nd < MAXDIM && ArrayHasDimension(var->dims[nd])) nd++;
+    v->ndims = (uint8_t)nd;
+    if (nd >= 1) v->dim0_span = ArrayBound(var->dims[0]) - OptionBase;
+    if (nd >= 2) v->stride1 = ArrayBound(var->dims[1]) + 1 - OptionBase;
+    if (var->record_type) v->elem_size = (uint16_t)McpRecordSize(var->record_type);
+    else if (var->type & T_STR) v->elem_size = (uint16_t)(var->size + 1u);
+    else v->elem_size = 4u;
+    if ((var->type & (T_STR | T_RECORD)) || ArrayHasDimension(var->dims[0])) {
+        v->ptr = &var->val.s;
+        v->data_ptr = var->val.s;
+    } else if (var->type & T_PTR) {
+        v->ptr = var->val.s;
+        v->data_ptr = var->val.s;
+    } else {
+        v->ptr = &var->val;
+        v->data_ptr = &var->val;
+    }
+    v->epoch = (v->flags & VM_VAR_GLOBAL) ? McpGlobalEpoch : 0;
+    return v->ptr;
+}
 #endif
 
 static void index_variable(int slot, unsigned bucket)
@@ -2035,8 +2106,22 @@ static void index_variable(int slot, unsigned bucket)
     variable_next[slot] = *link;
     *link = slot + 1;
     live_variables[slot / 32] |= UINT32_C(1) << (slot % 32);
+    if (vartbl[slot].level > 0) {
+        int lv = vartbl[slot].level;
+        if (lv < MCP_LOCAL_LEVELS) {
+            local_var_next[slot] = local_var_head[lv];
+            local_var_head[lv] = slot + 1;
+            if (lv > max_local_level) max_local_level = lv;
+        } else {
+            local_var_overflow++;
+        }
+    }
 #if defined(MCP_BYTECODE)
     if (++McpVariableVersions[bucket] == 0) McpClearBytecode();
+    if (vartbl[slot].level == 0) {
+        McpGlobalVersions[bucket]++;
+        McpGlobalEpoch++;
+    }
 #endif
 }
 
@@ -2050,8 +2135,23 @@ void McpUnindexVariable(int slot)
     if (*link) {
         *link = variable_next[slot];
         live_variables[slot / 32] &= ~(UINT32_C(1) << (slot % 32));
+        if (vartbl[slot].level > 0) {
+            int lv = vartbl[slot].level;
+            if (lv < MCP_LOCAL_LEVELS) {
+                uint16_t *ll = &local_var_head[lv];
+                while (*ll && *ll != slot + 1) ll = &local_var_next[*ll - 1];
+                if (*ll) *ll = local_var_next[slot];
+                local_var_next[slot] = 0;
+            } else if (local_var_overflow > 0) {
+                local_var_overflow--;
+            }
+        }
 #if defined(MCP_BYTECODE)
         if (++McpVariableVersions[bucket] == 0) McpClearBytecode();
+        if (vartbl[slot].level == 0) {
+            McpGlobalVersions[bucket]++;
+            McpGlobalEpoch++;
+        }
 #endif
     }
 }
@@ -2762,6 +2862,7 @@ void MIPS16 error(char *msg, ...) {
     
     // first build the error message in the global string MMErrMsg
 #if defined(MCP)
+    McpSyncVmCurrentLinePtr();
     McpCloseProgramFile();
     McpDiscardChainRecordTypes();
 #endif
@@ -3069,11 +3170,37 @@ void MIPS16 ClearVars(int level) {
     int i;
 
     // first step through the variable table and delete local variables at that level or greater
-    for(i = 0; i < varcnt; i++) {
-        if(level == 0 || vartbl[i].level >= level) {                // if this is for deletion
-          release_variable(&vartbl[i]);
-          if(i == varcnt - 1) { /* i--; */ varcnt--; }
+#if defined(MCP)
+    if (level > 0 && !local_var_overflow) {
+        for (int lv = level; lv <= max_local_level; lv++) {
+            uint16_t link = local_var_head[lv];
+            local_var_head[lv] = 0;
+            while (link) {
+                int slot = link - 1;
+                link = local_var_next[slot];
+                if (vartbl[slot].type != T_NOTYPE && vartbl[slot].level == lv)
+                    release_variable(&vartbl[slot]);
+            }
         }
+        if (level - 1 < max_local_level) max_local_level = level - 1;
+        while (max_local_level > 0 && !local_var_head[max_local_level]) max_local_level--;
+        while (varcnt > 0 && vartbl[varcnt - 1].type == T_NOTYPE) varcnt--;
+    } else
+#endif
+    {
+        for(i = 0; i < varcnt; i++) {
+            if(level == 0 || vartbl[i].level >= level) {                // if this is for deletion
+              release_variable(&vartbl[i]);
+              if(i == varcnt - 1) { /* i--; */ varcnt--; }
+            }
+        }
+#if defined(MCP)
+        if (level == 0) {
+            memset(local_var_head, 0, sizeof(local_var_head));
+            max_local_level = 0;
+            local_var_overflow = 0;
+        }
+#endif
     }
 
     // then step through the for...next table and remove any loops at the level or greater
@@ -3218,8 +3345,10 @@ void MIPS16 ClearProgram(void) {
 // round a float to an integer
 int FloatToInt32(MMFLOAT x) {
 #if defined(MCP)
-    if(!(x >= -0x1p31f && x < 0x1p31f)) error("Number too large");
-    return (int)roundf(x);
+    int ok = 0;
+    int result = (int)McpFastRoundToInt32(x, &ok);
+    if(!ok) error("Number too large");
+    return result;
 #else
     if(x < LONG_MIN - 0.5 || x > LONG_MAX + 0.5)
         error("Number too large");

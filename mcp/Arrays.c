@@ -185,6 +185,7 @@ void cmd_redim(void)
         }
         memcpy(array->dims, change->bounds, sizeof(array->dims));
     }
+    McpInvalidateGlobals();
 }
 
 enum { DESCENDING = 1, IGNORE_CASE = 2, EMPTY_LAST = 4 };

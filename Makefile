@@ -1,13 +1,14 @@
 SDK ?= $(HOME)/opt/mcp-sdk-gcc-15.2.0-linux-x86_64
 BUILD_DIR ?= build
-CFLAGS ?= -Os -g
+CFLAGS ?= -O2 -g
 MCP_BYTECODE ?= 1
 
 CC := $(SDK)/bin/m68k-elf-gcc
 PGZ := $(SDK)/bin/elf2pgz
 LANGUAGE_REFERENCE := output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf
-# Use the native 32-bit integer instructions common to the 68040 and 68060.
-MCP_ARCH := -m68020-60 -msoft-float
+# Use the native 32-bit integer instructions common to the 68040 and 68060,
+# tuned for the dual-issue 68LC060 pipeline while remaining valid on 68LC040+.
+MCP_ARCH := -m68020-60 -mtune=68060 -msoft-float
 # BASIC stores token bytes in char buffers and uses legacy type punning.
 # SDK integer-only printf handles diagnostics; BASIC formats its numbers itself.
 MCP_CFLAGS := $(MCP_ARCH) -std=gnu11 -funsigned-char -fno-strict-aliasing \

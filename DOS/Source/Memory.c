@@ -44,8 +44,11 @@ struct s_vartbl DOS_vartbl[MAXVARS];
 // arrays used to track temporary strings
 char *StrTmp[MAXTEMPSTRINGS];                                       // used to track temporary string space on the heap
 #if defined(MCP)
+#define MCP_TEMP_STR_SLOTS 64u
 static int StrTmpLocalIndex[MAXTEMPSTRINGS];
 static unsigned temp_count;
+static unsigned char temp_str_pool[MCP_TEMP_STR_SLOTS * STRINGSIZE] __attribute__((aligned(4)));
+static uint32_t temp_str_free[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
 #else
 char StrTmpLocalIndex[MAXTEMPSTRINGS];                              // used to track the LocalIndex for each temporary string space on the heap
 #endif
@@ -136,6 +139,23 @@ void *GetMemory(size_t msize) {
 
 
 #if defined(MCP)
+static void *alloc_temp_pool_slot(void)
+{
+    uint32_t bank0 = temp_str_free[0];
+    if (bank0) {
+        unsigned bit = (unsigned)__builtin_clz(bank0);
+        temp_str_free[0] = bank0 ^ (0x80000000u >> bit);
+        return temp_str_pool + bit * STRINGSIZE;
+    }
+    uint32_t bank1 = temp_str_free[1];
+    if (bank1) {
+        unsigned bit = (unsigned)__builtin_clz(bank1);
+        temp_str_free[1] = bank1 ^ (0x80000000u >> bit);
+        return temp_str_pool + (32u + bit) * STRINGSIZE;
+    }
+    return NULL;
+}
+
 static void *track_temp(char *data)
 {
     StrTmp[temp_count] = data;
@@ -147,6 +167,13 @@ static void *track_temp(char *data)
 void *McpTryGetTempMemory(size_t bytes)
 {
     if (temp_count == MAXTEMPSTRINGS) return NULL;
+    if (bytes && bytes <= STRINGSIZE) {
+        void *fast = alloc_temp_pool_slot();
+        if (fast) {
+            memset(fast, 0, bytes);
+            return track_temp(fast);
+        }
+    }
     char *data = McpTryGetMemory(bytes);
     return data ? track_temp(data) : NULL;
 }
@@ -159,6 +186,13 @@ void *McpTryGetTempMemory(size_t bytes)
 void *GetTempMemory(int NbrBytes) {
 #if defined(MCP)
     if (temp_count == MAXTEMPSTRINGS) error("Not enough memory");
+    if (NbrBytes > 0 && (size_t)NbrBytes <= STRINGSIZE) {
+        void *fast = alloc_temp_pool_slot();
+        if (fast) {
+            memset(fast, 0, (size_t)NbrBytes);
+            return track_temp(fast);
+        }
+    }
     return track_temp(GetMemory(NbrBytes));
 #else
     int i;
@@ -179,7 +213,13 @@ void *GetTempMemory(int NbrBytes) {
 // removing an allocation has no dependency on the order of the slots.
 static void free_temp_slot(unsigned slot)
 {
-    FreeMemory(StrTmp[slot]);
+    unsigned char *addr = (unsigned char *)StrTmp[slot];
+    if (addr >= temp_str_pool && addr < temp_str_pool + sizeof(temp_str_pool)) {
+        unsigned idx = (unsigned)(addr - temp_str_pool) / STRINGSIZE;
+        temp_str_free[idx >> 5] |= 0x80000000u >> (idx & 31u);
+    } else {
+        FreeMemory(addr);
+    }
     --temp_count;
     StrTmp[slot] = StrTmp[temp_count];
     StrTmpLocalIndex[slot] = StrTmpLocalIndex[temp_count];
@@ -191,6 +231,14 @@ static void free_temp_slot(unsigned slot)
 // get a temporary string buffer
 // this is used by many BASIC string functions.  The space only lasts for the length of the command.
 void *GetTempStrMemory(void) {
+#if defined(MCP)
+    if (temp_count == MAXTEMPSTRINGS) error("Not enough memory");
+    void *fast = alloc_temp_pool_slot();
+    if (fast) {
+        memset(fast, 0, STRINGSIZE);
+        return track_temp((char *)fast);
+    }
+#endif
     return GetTempMemory(STRINGSIZE);
 }
 
@@ -201,6 +249,10 @@ void *GetTempStrMemory(void) {
 // and this prevents the automatic use of ClearTempMemory from clearing memory allocated before calling the sub/fun
 void ClearTempMemory(void) {
 #if defined(MCP)
+    if (!temp_count) {
+        TempMemoryIsChanged = false;
+        return;
+    }
     for (unsigned i = 0; i < temp_count;) {
         if (StrTmpLocalIndex[i] >= LocalIndex) free_temp_slot(i);
         else i++;
@@ -262,6 +314,8 @@ void InitHeap(void) {
     for(i = 0; i < MAXTEMPSTRINGS; i++) StrTmp[i] = NULL;
 #if defined(MCP)
     temp_count = 0;
+    temp_str_free[0] = 0xFFFFFFFFu;
+    temp_str_free[1] = 0xFFFFFFFFu;
 #endif
 }
 

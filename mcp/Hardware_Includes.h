@@ -133,6 +133,9 @@ char *McpRecordDefinitionEnd(char *declaration);
 void McpListRecordTypes(char *name);
 int McpRecordType(char **name);
 size_t McpRecordSize(int id);
+int McpLookupRecordMember(int id, const char *upper_name, size_t *offset, int *field_type,
+                          int *field_record, int *capacity, int *dimensions,
+                          short *upper, size_t *stride);
 void *McpRecordMember(void *record, int id, char *path, int action);
 void McpInitRecords(char *values, void *records, int id, size_t count);
 void McpAssignRecord(void *destination, int id, char *source);
@@ -145,5 +148,6 @@ void *McpTryGetMemory(size_t size);
 void *McpTryGetTempMemory(size_t bytes);
 int McpArrayUsedByCaller(int index);
 void McpCheckArrayStorage(int index);
+void McpInvalidateGlobals(void);
 
 #endif
