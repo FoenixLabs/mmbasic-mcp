@@ -49,30 +49,30 @@ int McpKeyboardPoll(void)
     return -1;
 }
 
-void fun_keydown(void)
+int32_t McpKeydownSlot(int slot)
 {
-    int slot = getint(ep, 0, 8);
+    if (slot < 0 || slot > 8) error("% is invalid (valid is % to %)", slot, 0, 8);
     if (!raw_keyboard) error("Select OPTION KEYBOARD RAW for KEYDOWN");
     CheckAbort();
-    targ = T_INT;
-    iret = 0;
-    if (slot == 8) {
-        iret = locks;
-        return;
-    }
+    if (slot == 8) return locks;
     if (slot == 7) {
+        MMINT mask = 0;
         for (unsigned n = 0; n < sizeof modifier_keys; n++)
-            if (held[modifier_keys[n]]) iret |= 1 << n;
-        return;
+            if (held[modifier_keys[n]]) mask |= 1 << n;
+        return mask;
     }
 
     int count = 0;
     for (unsigned scan = 1; scan < sizeof key_code && count < KEY_SLOTS; scan++) {
         if (!held[scan] || !key_code[scan]) continue;
-        if (++count == slot) {
-            iret = key_code[scan];
-            return;
-        }
+        if (++count == slot) return key_code[scan];
     }
-    if (!slot) iret = count;
+    return slot ? 0 : count;
+}
+
+void fun_keydown(void)
+{
+    int slot = getint(ep, 0, 8);
+    iret = McpKeydownSlot(slot);
+    targ = T_INT;
 }

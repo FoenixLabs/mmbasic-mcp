@@ -80,29 +80,38 @@ static const McpVmSpan *span_for_pc(uint16_t pc_idx)
     return NULL;
 }
 
+enum { STMT_PC_CACHE_SIZE = 256 };
+static const char *stmt_pc_cache_ptr[STMT_PC_CACHE_SIZE];
+static uint16_t stmt_pc_cache_val[STMT_PC_CACHE_SIZE];
+static uint32_t stmt_pc_cache_gen[STMT_PC_CACHE_SIZE];
+
 static int pc_for_stmt(const char *stmt_ptr, uint16_t *out_pc)
 {
     if (!stmt_ptr || stmt_ptr < (char *)ProgMemory || stmt_ptr >= (char *)ProgMemory + PROG_FLASH_SIZE)
         return 0;
+
+    uint32_t h = (uint32_t)(uintptr_t)stmt_ptr;
+    h ^= h >> 9;
+    unsigned slot = (h ^ (h >> 4)) & (STMT_PC_CACHE_SIZE - 1);
+    if (__builtin_expect(stmt_pc_cache_gen[slot] == McpAot.compile_gen &&
+                         stmt_pc_cache_ptr[slot] == stmt_ptr, 1)) {
+        *out_pc = stmt_pc_cache_val[slot];
+        return 1;
+    }
+
     uint32_t off = (uint32_t)(stmt_ptr - (char *)ProgMemory);
-    // Walk exact matches (handles unsorted routine bodies cleanly)
-    for (uint16_t i = 0; i < McpAot.spans_len; i++) {
-        if (McpAot.spans[i].stmt_off == off) {
-            *out_pc = McpAot.spans[i].pc_start;
-            return 1;
-        }
+    uint16_t lo = 0, hi = McpAot.spans_len;
+    while (lo < hi) {
+        uint16_t mid = (uint16_t)(lo + ((hi - lo) >> 1));
+        if (McpAot.spans[McpAot.span_by_stmt[mid]].stmt_off < off) lo = (uint16_t)(mid + 1);
+        else hi = mid;
     }
-    // Check if stmt_ptr points to T_NEWLINE/label/whitespace right before a span
-    uint32_t best_off = UINT32_MAX;
-    uint16_t best_pc = 0;
-    for (uint16_t i = 0; i < McpAot.spans_len; i++) {
-        if (McpAot.spans[i].stmt_off >= off && McpAot.spans[i].stmt_off < best_off) {
-            best_off = McpAot.spans[i].stmt_off;
-            best_pc = McpAot.spans[i].pc_start;
-        }
-    }
-    if (best_off != UINT32_MAX) {
-        *out_pc = best_pc;
+    if (lo < McpAot.spans_len) {
+        uint16_t pc_res = McpAot.spans[McpAot.span_by_stmt[lo]].pc_start;
+        stmt_pc_cache_ptr[slot] = stmt_ptr;
+        stmt_pc_cache_val[slot] = pc_res;
+        stmt_pc_cache_gen[slot] = McpAot.compile_gen;
+        *out_pc = pc_res;
         return 1;
     }
     return 0;
@@ -416,7 +425,8 @@ static void vm_exec_builtin(uint16_t bi, uint8_t arginfo, uint32_t **spp, uint8_
             *tsp++ = T_INT;
             break;
         case VM_BI_KEYDOWN:
-            // Handled via VM_OP_LEGACY_FUN (fun_keydown)
+            sp[-1] = (uint32_t)McpKeydownSlot((int32_t)sp[-1]);
+            tsp[-1] = T_INT;
             break;
         case VM_BI_LEN: {
             const unsigned char *s = (const unsigned char *)(uintptr_t)sp[-1];

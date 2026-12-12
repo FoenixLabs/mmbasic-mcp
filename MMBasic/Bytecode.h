@@ -366,12 +366,14 @@ typedef struct {
     char var_names[MCP_VM_MAX_STRPOOL];
     McpVmArrDim arrdims[MCP_VM_MAX_ARRDIMS];
     McpVmSpan spans[MCP_VM_MAX_SPANS];
+    uint16_t span_by_stmt[MCP_VM_MAX_SPANS];
     uint32_t lines[MCP_VM_MAX_LINES];
     McpLegacyStmt legacy[MCP_VM_MAX_LEGACY];
     McpLegacyFun legacy_funs[MCP_VM_MAX_LEGACY_FUNS];
     McpVmForDesc for_descs[MCP_VM_MAX_FOR_DESCS];
     McpVmLocalDesc locals_pool[MCP_VM_MAX_LOCALS_POOL];
     McpVmRoutine routines[MAXSUBFUN];
+    uint32_t compile_gen;
     uint16_t code_len;
     uint16_t consts_len;
     uint16_t strpool_len;

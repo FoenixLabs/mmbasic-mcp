@@ -58,6 +58,7 @@ void McpKeyboardSetRaw(bool enable);
 void McpClearFlowTargets(void);
 void McpClearArgumentCache(void);
 int McpKeyboardPoll(void);
+int32_t McpKeydownSlot(int slot);
 void McpUnreadConsoleKey(unsigned char key);
 uint32_t McpClockTicks(void);
 int MMgetchar(void);

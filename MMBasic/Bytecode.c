@@ -23,7 +23,7 @@ static struct {
     uint8_t cmd_endfun, cmd_endsub, cmd_exitsub, cmd_exitfun, cmd_exit, cmd_exitdo, cmd_exitfor;
     uint8_t cmd_for, cmd_next, cmd_do, cmd_loop, cmd_while, cmd_wend;
     uint8_t cmd_continue, cmd_inc, cmd_local, cmd_dim, cmd_static, cmd_erase, cmd_clear, cmd_redim;
-    uint8_t cmd_type, cmd_endtype, cmd_rem, cmd_data;
+    uint8_t cmd_type, cmd_endtype, cmd_rem, cmd_data, cmd_const, cmd_option;
     uint8_t op_add, op_sub, op_mul, op_div, op_idiv, op_mod, op_exp;
     uint8_t op_eq, op_ne, op_lt, op_le, op_le2, op_gt, op_ge, op_ge2;
     uint8_t op_and, op_or, op_xor, op_shl, op_shr, op_not;
@@ -68,6 +68,8 @@ static void init_vm_tokens(void)
     vm_tok.cmd_endtype  = (uint8_t)GetCommandValue("End Type");
     vm_tok.cmd_rem      = (uint8_t)GetCommandValue("Rem");
     vm_tok.cmd_data     = (uint8_t)GetCommandValue("Data");
+    vm_tok.cmd_const    = (uint8_t)GetCommandValue("Const");
+    vm_tok.cmd_option   = (uint8_t)GetCommandValue("Option");
 
     vm_tok.op_add = (uint8_t)GetTokenValue("+");
     vm_tok.op_sub = (uint8_t)GetTokenValue("-");
@@ -192,10 +194,11 @@ typedef struct {
 } CDoFrame;
 
 typedef struct {
-    uint16_t end_patches[MAX_C_PATCHES];
-    uint8_t end_count;
+    uint16_t end_patch_head;
     uint16_t prev_fail_patch;
-    bool has_prev_fail;
+    uint8_t type;
+    bool is_legacy;
+    bool has_prev_body;
     bool seen_else;
 } CSelectFrame;
 
@@ -223,6 +226,7 @@ typedef struct {
     CSelectFrame sel_stk[16];
     int sel_sp;
 
+    bool has_option_default;
     bool failed;
 } CompilerCtx;
 
@@ -553,7 +557,10 @@ static int infer_var_type(int16_t rout_id, const char *upper_name, int suffix_ty
         if (out_is_array) *out_is_array = d->is_array != 0;
         if (suffix_type != VM_T_DYN) return suffix_type;
         if (d->type == T_INT || d->type == T_NBR || d->type == T_STR) return d->type;
+        return VM_T_DYN;
     }
+    if (suffix_type == VM_T_DYN && !cc.has_option_default && DefaultType == T_NBR && varcnt == 0)
+        return T_NBR;
     return suffix_type;
 }
 
@@ -924,7 +931,13 @@ static void pass1_parse_routine_header(uint16_t rout_id, char *header)
             }
         } else if (tok == (uint8_t)cmdENDIF || tok == (uint8_t)cmdEND_IF) {
             if (depth > 0) depth--;
-        } else if (tok == vm_tok.cmd_for || tok == vm_tok.cmd_do || tok == vm_tok.cmd_while || tok == (uint8_t)cmdSELECT_CASE) {
+        } else if (tok == (uint8_t)cmdSELECT_CASE) {
+            // Legacy SELECT evaluates its selector and CASE expressions through
+            // findvar(), so parameters and locals must live in the variable table.
+            r->tier_fast = 0;
+            r->has_legacy = 1;
+            depth++;
+        } else if (tok == vm_tok.cmd_for || tok == vm_tok.cmd_do || tok == vm_tok.cmd_while) {
             depth++;
         } else if (tok == vm_tok.cmd_next || tok == vm_tok.cmd_loop || tok == vm_tok.cmd_wend || tok == (uint8_t)cmdEND_SELECT) {
             if (depth > 0) depth--;
@@ -945,7 +958,7 @@ static void pass1_parse_routine_header(uint16_t rout_id, char *header)
                    tok != vm_tok.cmd_for && tok != vm_tok.cmd_next &&
                    tok != vm_tok.cmd_do && tok != vm_tok.cmd_loop &&
                    tok != vm_tok.cmd_while && tok != vm_tok.cmd_wend &&
-                   tok != (uint8_t)cmdSELECT_CASE && tok != (uint8_t)cmdCASE &&
+                   tok != (uint8_t)cmdCASE &&
                    tok != (uint8_t)cmdCASE_ELSE && tok != (uint8_t)cmdEND_SELECT &&
                    tok != vm_tok.cmd_exit && tok != vm_tok.cmd_exitdo && tok != vm_tok.cmd_exitfor &&
                    tok != vm_tok.cmd_exitsub && tok != vm_tok.cmd_exitfun &&
@@ -1036,6 +1049,30 @@ static void pass1_scan_program(void)
             }
         } else if (tok == vm_tok.cmd_endsub || tok == vm_tok.cmd_endfun) {
             cur_rout = -1;
+        } else if (tok == vm_tok.cmd_option) {
+            if (checkstring(p + 1, "DEFAULT")) cc.has_option_default = true;
+        } else if (tok == vm_tok.cmd_const) {
+            char *q = p + 1;
+            while (*q && *q != '\'') {
+                skipspace(q);
+                char cname[MAXVARLEN + 1];
+                int clen = 0, csuf = VM_T_DYN;
+                if (!parse_var_name_only(&q, cname, &clen, &csuf)) break;
+                if (cur_rout == -1)
+                    record_decl_top(cname, (uint8_t)csuf, 0, false, prog_off(p));
+                else
+                    record_decl(cur_rout, cname, (uint8_t)csuf, 0, false, false, false, false);
+                int pd = 0;
+                while (*q) {
+                    if (*q == '"') { q++; while (*q && *q != '"') q++; if (*q == '"') q++; continue; }
+                    if (*q == '(' || (tokentype((unsigned char)*q) & T_FUN)) pd++;
+                    else if (*q == ')') { if (pd > 0) pd--; }
+                    else if (*q == ',' && pd == 0) { q++; break; }
+                    else if (*q == '\'') break;
+                    q++;
+                }
+                if (!*q || *q == '\'') break;
+            }
         } else if (tok == vm_tok.cmd_type) {
             char *end = McpRecordDefinitionEnd(p + 1);
             if (end) { p = end; skipelement(p); continue; }
@@ -1071,6 +1108,8 @@ static void pass1_scan_program(void)
                     if (gtype & T_IMPLIED) { gtype = TypeMask(gtype); q = tafter; }
                     else { grec = McpRecordType(&q); gtype = grec ? T_RECORD : VM_T_DYN; }
                 }
+                if (gtype == VM_T_DYN && !cc.has_option_default && DefaultType == T_NBR && varcnt == 0 && !grec)
+                    gtype = T_NBR;
                 record_decl_top(gname, (uint8_t)gtype, (uint8_t)grec, garr, prog_off(p));
                 int pd = 0;
                 while (*q) {
@@ -1571,6 +1610,7 @@ static bool compile_builtin_call(uint8_t tok, char **pp, int *out_type)
         else if (tok == vm_tok.fn_len) { bi = VM_BI_LEN; need_type = T_STR; ret_type = T_INT; }
         else if (tok == vm_tok.fn_asc) { bi = VM_BI_ASC; need_type = T_STR; ret_type = T_INT; }
         else if (tok == vm_tok.fn_chr) { bi = VM_BI_CHR; need_type = T_INT; ret_type = T_STR; }
+        else if (tok == vm_tok.fn_keydown) { bi = VM_BI_KEYDOWN; need_type = T_INT; ret_type = T_INT; }
 
         if (bi != UINT16_MAX) {
             uint16_t save_pc = McpAot.code_len;
@@ -2252,6 +2292,74 @@ static char *resolve_static_jump_target(char *operand)
 
 static bool compile_single_statement(char *stmt_ptr, char *next_ptr);
 
+static bool compile_inline_pure_stmt(char *stmt_ptr)
+{
+    skipspace(stmt_ptr);
+    if (*stmt_ptr == 0 || *stmt_ptr == '\'') return true;
+
+    uint8_t tok = (uint8_t)*stmt_ptr;
+    char *cmdline_ptr = stmt_ptr + 1;
+    skipspace(cmdline_ptr);
+
+    if (tok == vm_tok.cmd_let) return compile_assignment_stmt(cmdline_ptr);
+    if (tok == vm_tok.cmd_inc) return compile_inc_stmt(cmdline_ptr);
+    if (tok == vm_tok.cmd_exitfor) {
+        if (cc.for_sp <= 0 || (*cmdline_ptr && *cmdline_ptr != '\'')) return false;
+        CForFrame *ff = &cc.for_stk[cc.for_sp - 1];
+        if (ff->exit_count >= MAX_C_PATCHES) return false;
+        ff->exit_patches[ff->exit_count++] = emit(VM_OP_JMP, 0, 0);
+        return true;
+    }
+    if (tok == vm_tok.cmd_exit || tok == vm_tok.cmd_exitdo) {
+        if ((tok == vm_tok.cmd_exitdo && (*cmdline_ptr == 0 || *cmdline_ptr == '\'')) ||
+            (tok == vm_tok.cmd_exit && (checkstring(cmdline_ptr, "DO") || *cmdline_ptr == 0 || *cmdline_ptr == '\''))) {
+            if (cc.do_sp <= 0) return false;
+            CDoFrame *df = &cc.do_stk[cc.do_sp - 1];
+            if (df->exit_count >= MAX_C_PATCHES) return false;
+            df->exit_patches[df->exit_count++] = emit(VM_OP_JMP, 0, 0);
+            return true;
+        }
+        return false;
+    }
+    if (tok == vm_tok.cmd_continue) {
+        if ((uint8_t)*cmdline_ptr == (uint8_t)tokenFOR) {
+            if (cc.for_sp <= 0) return false;
+            CForFrame *ff = &cc.for_stk[cc.for_sp - 1];
+            if (ff->cont_count >= MAX_C_PATCHES) return false;
+            ff->cont_patches[ff->cont_count++] = emit(VM_OP_JMP, 0, 0);
+            return true;
+        }
+        if (checkstring(cmdline_ptr, "DO")) {
+            if (cc.do_sp <= 0) return false;
+            emit(VM_OP_JMP, 1, cc.do_stk[cc.do_sp - 1].continue_pc);
+            return true;
+        }
+        return false;
+    }
+    if (tok == vm_tok.cmd_exitsub || tok == vm_tok.cmd_exitfun) {
+        if (cc.cur_rout < 0 || (*cmdline_ptr && *cmdline_ptr != '\'')) return false;
+        emit(VM_OP_RET_SUB, 0, (uint16_t)cc.cur_rout);
+        return true;
+    }
+    if (tok == vm_tok.cmd_goto) {
+        char *target = resolve_static_jump_target(cmdline_ptr);
+        if (!target) return false;
+        uint16_t jpc = emit(VM_OP_JMP, 0, 0);
+        add_jump_fixup(jpc, target);
+        return true;
+    }
+    if (isnamestart((unsigned char)*stmt_ptr)) {
+        char *p = stmt_ptr;
+        int sub_id = find_routine_by_name(p, 0);
+        int dummy_t = 0;
+        if (sub_id >= 0 && compile_user_call(sub_id, &p, true, &dummy_t)) {
+            skipspace(p);
+            if (*p == 0 || *p == '\'') return true;
+        }
+    }
+    return false;
+}
+
 static bool compile_if_stmt(char *stmt_ptr, char *cmdline_ptr, char *next_ptr)
 {
     // Locate THEN or GOTO token cleanly at paren depth 0
@@ -2364,11 +2472,28 @@ static bool compile_if_stmt(char *stmt_ptr, char *cmdline_ptr, char *next_ptr)
     uint16_t jz = emit(jz_op, 0, 0);
     // Compile THEN statement cleanly (up to ELSE or end of element)
     if (else_tok) {
-        // Temporarily NUL-terminate at ELSE? No — ProgMemory shouldn't be modified unless safe, wait:
-        // Don't mutate ProgMemory! Fall back to legacy IF for inline IF..THEN..ELSE on same element,
-        // except simple assignments/jumps we can bound, or keep it clean: compile IF..THEN without ELSE directly!
-        McpAot.code_len = save_pc;
-        return false;
+        size_t then_len = (size_t)(else_tok - after_then);
+        if (then_len == 0 || then_len >= STRINGSIZE) {
+            McpAot.code_len = save_pc;
+            return false;
+        }
+        char then_buf[STRINGSIZE];
+        memcpy(then_buf, after_then, then_len);
+        then_buf[then_len] = 0;
+        char *after_else = else_tok + 1;
+        skipspace(after_else);
+        if (!compile_inline_pure_stmt(then_buf)) {
+            McpAot.code_len = save_pc;
+            return false;
+        }
+        uint16_t jmp_end = emit(VM_OP_JMP, 0, 0);
+        patch_jmp(jz, McpAot.code_len);
+        if (!compile_inline_pure_stmt(after_else)) {
+            McpAot.code_len = save_pc;
+            return false;
+        }
+        patch_jmp(jmp_end, McpAot.code_len);
+        return true;
     } else {
         if (!compile_single_statement(after_then, next_ptr)) {
             McpAot.code_len = save_pc;
@@ -2521,6 +2646,44 @@ static bool compile_next_stmt(char *cmdline_ptr)
         skipspace(p);
     }
     return true;
+}
+
+static bool is_select_relop(uint8_t tok)
+{
+    return tok == vm_tok.op_eq || tok == vm_tok.op_ne ||
+           tok == vm_tok.op_lt || tok == vm_tok.op_le || tok == vm_tok.op_le2 ||
+           tok == vm_tok.op_gt || tok == vm_tok.op_ge || tok == vm_tok.op_ge2;
+}
+
+static void emit_select_cmp(uint8_t sel_type, int rhs_type, uint8_t rel_op)
+{
+    uint8_t iop, fop, dop;
+    if (rel_op == vm_tok.op_eq) { iop = VM_OP_IEQ; fop = VM_OP_FEQ; dop = VM_DYN_EQ; }
+    else if (rel_op == vm_tok.op_ne) { iop = VM_OP_INE; fop = VM_OP_FNE; dop = VM_DYN_NE; }
+    else if (rel_op == vm_tok.op_lt) { iop = VM_OP_ILT; fop = VM_OP_FLT; dop = VM_DYN_LT; }
+    else if (rel_op == vm_tok.op_le || rel_op == vm_tok.op_le2) { iop = VM_OP_ILE; fop = VM_OP_FLE; dop = VM_DYN_LE; }
+    else if (rel_op == vm_tok.op_gt) { iop = VM_OP_IGT; fop = VM_OP_FGT; dop = VM_DYN_GT; }
+    else { iop = VM_OP_IGE; fop = VM_OP_FGE; dop = VM_DYN_GE; }
+
+    if (sel_type == T_INT && rhs_type == T_INT) {
+        emit(iop, 0, 0);
+    } else if (sel_type == T_NBR && rhs_type == T_NBR) {
+        emit(fop, 0, 0);
+    } else if (sel_type == T_NBR && rhs_type == T_INT) {
+        emit(VM_OP_I2F, 0, 0);
+        emit(fop, 0, 0);
+    } else {
+        emit(VM_OP_DYN_BINOP, dop, 0);
+    }
+}
+
+static void patch_jmp_chain(uint16_t head, uint16_t target)
+{
+    while (head != UINT16_MAX) {
+        uint16_t next = McpAot.code[head].u;
+        McpAot.code[head].u = target;
+        head = next;
+    }
 }
 
 static bool compile_single_statement(char *stmt_ptr, char *next_ptr)
@@ -2685,6 +2848,131 @@ static bool compile_single_statement(char *stmt_ptr, char *next_ptr)
             return true;
         }
         goto fallback_legacy;
+    }
+
+    // 5b. SELECT CASE / CASE / CASE ELSE / END SELECT
+    if (tok == (uint8_t)cmdSELECT_CASE) {
+        if (cc.sel_sp >= 16) goto fallback_legacy;
+        CSelectFrame *sf = &cc.sel_stk[cc.sel_sp++];
+        sf->end_patch_head = UINT16_MAX;
+        sf->prev_fail_patch = UINT16_MAX;
+        sf->type = VM_T_DYN;
+        sf->is_legacy = false;
+        sf->has_prev_body = false;
+        sf->seen_else = false;
+
+        uint16_t save_pc = McpAot.code_len;
+        char *ep = cmdline_ptr;
+        int st = 0;
+        if (!compile_expr(&ep, 0, &st) || st == T_STR) {
+            McpAot.code_len = save_pc;
+            sf->is_legacy = true;
+            goto fallback_legacy;
+        }
+        skipspace(ep);
+        if (*ep && *ep != '\'') {
+            McpAot.code_len = save_pc;
+            sf->is_legacy = true;
+            goto fallback_legacy;
+        }
+        sf->type = (uint8_t)st;
+        return true;
+    }
+    if (tok == (uint8_t)cmdCASE) {
+        if (cc.sel_sp <= 0 || cc.sel_stk[cc.sel_sp - 1].is_legacy) goto fallback_legacy;
+        CSelectFrame *sf = &cc.sel_stk[cc.sel_sp - 1];
+        if (sf->has_prev_body) {
+            uint16_t ej = emit(VM_OP_JMP, 0, sf->end_patch_head);
+            sf->end_patch_head = ej;
+        }
+        if (sf->prev_fail_patch != UINT16_MAX) {
+            patch_jmp(sf->prev_fail_patch, McpAot.code_len);
+            sf->prev_fail_patch = UINT16_MAX;
+        }
+        uint16_t match_head = UINT16_MAX;
+        char *p = cmdline_ptr;
+        bool ok = false;
+        while (*p && *p != '\'') {
+            skipspace(p);
+            if (!*p || *p == '\'') break;
+            char *after_is = checkstring(p, "IS");
+            if (after_is || is_select_relop((uint8_t)*p)) {
+                if (after_is) { p = after_is; skipspace(p); }
+                if (!is_select_relop((uint8_t)*p)) { cc.failed = true; return false; }
+                uint8_t rel_op = (uint8_t)*p++;
+                skipspace(p);
+                emit(VM_OP_DUP, 0, 0);
+                int rt = 0;
+                if (!compile_expr(&p, 0, &rt) || rt == T_STR) { cc.failed = true; return false; }
+                emit_select_cmp(sf->type, rt, rel_op);
+                uint16_t j = emit(VM_OP_JNZ_I, 0, match_head);
+                match_head = j;
+                ok = true;
+            } else {
+                emit(VM_OP_DUP, 0, 0);
+                int t1 = 0;
+                if (!compile_expr(&p, 0, &t1) || t1 == T_STR) { cc.failed = true; return false; }
+                skipspace(p);
+                if ((uint8_t)*p == (uint8_t)tokenTO) {
+                    p++;
+                    skipspace(p);
+                    emit_select_cmp(sf->type, t1, vm_tok.op_ge);
+                    uint16_t jz_skip = emit(VM_OP_JZ_I, 0, 0);
+                    emit(VM_OP_DUP, 0, 0);
+                    int t2 = 0;
+                    if (!compile_expr(&p, 0, &t2) || t2 == T_STR) { cc.failed = true; return false; }
+                    emit_select_cmp(sf->type, t2, vm_tok.op_le);
+                    uint16_t j = emit(VM_OP_JNZ_I, 0, match_head);
+                    match_head = j;
+                    patch_jmp(jz_skip, McpAot.code_len);
+                } else {
+                    emit_select_cmp(sf->type, t1, vm_tok.op_eq);
+                    uint16_t j = emit(VM_OP_JNZ_I, 0, match_head);
+                    match_head = j;
+                }
+                ok = true;
+            }
+            skipspace(p);
+            if (*p == ',') { p++; continue; }
+            break;
+        }
+        if (!ok) { cc.failed = true; return false; }
+        sf->prev_fail_patch = emit(VM_OP_JMP, 0, 0);
+        uint16_t body_pop_pc = McpAot.code_len;
+        patch_jmp_chain(match_head, body_pop_pc);
+        emit(VM_OP_POP, 0, 0);
+        sf->has_prev_body = true;
+        return true;
+    }
+    if (tok == (uint8_t)cmdCASE_ELSE) {
+        if (cc.sel_sp <= 0 || cc.sel_stk[cc.sel_sp - 1].is_legacy) goto fallback_legacy;
+        CSelectFrame *sf = &cc.sel_stk[cc.sel_sp - 1];
+        if (sf->has_prev_body) {
+            uint16_t ej = emit(VM_OP_JMP, 0, sf->end_patch_head);
+            sf->end_patch_head = ej;
+        }
+        if (sf->prev_fail_patch != UINT16_MAX) {
+            patch_jmp(sf->prev_fail_patch, McpAot.code_len);
+            sf->prev_fail_patch = UINT16_MAX;
+        }
+        emit(VM_OP_POP, 0, 0);
+        sf->seen_else = true;
+        sf->has_prev_body = true;
+        return true;
+    }
+    if (tok == (uint8_t)cmdEND_SELECT) {
+        if (cc.sel_sp <= 0) goto fallback_legacy;
+        CSelectFrame *sf = &cc.sel_stk[--cc.sel_sp];
+        if (sf->is_legacy) goto fallback_legacy;
+        if (!sf->seen_else) {
+            uint16_t skip_pop = UINT16_MAX;
+            if (sf->has_prev_body) skip_pop = emit(VM_OP_JMP, 0, 0);
+            if (sf->prev_fail_patch != UINT16_MAX) patch_jmp(sf->prev_fail_patch, McpAot.code_len);
+            emit(VM_OP_POP, 0, 0);
+            if (skip_pop != UINT16_MAX) patch_jmp(skip_pop, McpAot.code_len);
+        }
+        patch_jmp_chain(sf->end_patch_head, McpAot.code_len);
+        return true;
     }
 
     // 6. GOTO / GOSUB / RETURN / IRETURN / END / STOP / END SUB / EXIT SUB / END FUN / EXIT FUN
@@ -2874,11 +3162,14 @@ static void pass2_compile_range(char *start, bool top_level, int16_t rout_id)
 
 void McpCompileProgram(void)
 {
+    static uint32_t next_compile_gen = 1;
     if (McpAot.compiled) return;
     init_vm_tokens();
 
     memset(&McpAot, 0, sizeof(McpAot));
     memset(&cc, 0, sizeof(cc));
+    McpAot.compile_gen = next_compile_gen++;
+    if (next_compile_gen == 0) next_compile_gen = 1;
 
     pass1_scan_program();
 
@@ -2893,18 +3184,36 @@ void McpCompileProgram(void)
         McpAot.routines[s].end_pc = McpAot.code_len;
     }
 
-    // Resolve label/linenum/GOTO/GOSUB jump fixups using span lookup
+    // Build stmt_off-sorted span index for O(log N) jump fixups and pc_for_stmt()
+    uint16_t nspans = McpAot.spans_len;
+    for (uint16_t i = 0; i < nspans; i++) McpAot.span_by_stmt[i] = i;
+    for (uint16_t gap = nspans >> 1; gap > 0; gap >>= 1) {
+        for (uint16_t i = gap; i < nspans; i++) {
+            uint16_t tmp = McpAot.span_by_stmt[i];
+            uint32_t key = McpAot.spans[tmp].stmt_off;
+            uint16_t j = i;
+            while (j >= gap && McpAot.spans[McpAot.span_by_stmt[j - gap]].stmt_off > key) {
+                McpAot.span_by_stmt[j] = McpAot.span_by_stmt[j - gap];
+                j = (uint16_t)(j - gap);
+            }
+            McpAot.span_by_stmt[j] = tmp;
+        }
+    }
+
+    // Resolve label/linenum/GOTO/GOSUB jump fixups using binary search on span_by_stmt[]
     for (uint16_t f = 0; f < cc.fixup_count && !cc.failed; f++) {
         uint32_t toff = cc.fixups[f].target_off;
-        bool found = false;
-        for (uint16_t i = 0; i < McpAot.spans_len; i++) {
-            if (McpAot.spans[i].stmt_off == toff) {
-                patch_jmp(cc.fixups[f].jmp_pc, McpAot.spans[i].pc_start);
-                found = true;
-                break;
-            }
+        uint16_t lo = 0, hi = nspans;
+        while (lo < hi) {
+            uint16_t mid = (uint16_t)(lo + ((hi - lo) >> 1));
+            if (McpAot.spans[McpAot.span_by_stmt[mid]].stmt_off < toff) lo = (uint16_t)(mid + 1);
+            else hi = mid;
         }
-        if (!found) cc.failed = true;
+        if (lo < nspans && McpAot.spans[McpAot.span_by_stmt[lo]].stmt_off == toff) {
+            patch_jmp(cc.fixups[f].jmp_pc, McpAot.spans[McpAot.span_by_stmt[lo]].pc_start);
+        } else {
+            cc.failed = true;
+        }
     }
 
     McpAot.failed = cc.failed;
