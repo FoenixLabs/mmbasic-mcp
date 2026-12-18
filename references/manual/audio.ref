@@ -1,0 +1,146 @@
+@@ audio-sources | Tones, audio files and sample arrays
+@ C PLAY | PLAY operation [arguments] | Start or control background sound.
+Both MCP targets send stereo PCM through the board's native sample player. Gen2 also decodes MP3 through its VS1053b. The interpreter continues running while playback proceeds. One main sound can play at a time. A MOD file can also play embedded samples and a separate WAV effect. You can update a tone with another `PLAY TONE`, or replace an array with another `PLAY ARRAY`. Use `PLAY STOP` before starting another file or switching to another kind of sound. A sound started at the prompt can play while you enter commands. A running program's sound stops when it ends. Ctrl+C and unhandled errors stop playback, and `RUN`, `LOAD`, `NEW`, or `CHAIN` reset the audio state and volume.
+= At the BASIC prompt
+PLAY TONE 440, 660
+PRINT MM.INFO$(SOUND)
+PLAY STOP
+~ Prints `TONE` while the two pitches are active.
+
+@ X PLAY TONE | PLAY TONE leftHz, rightHz [, milliseconds [, handler]] | Generate two separate sine waves.
+Set each channel to 0 through 20,000 Hz. Zero silences that side. Omit the duration to play until stopped, or pass milliseconds to end automatically. Durations are rounded up to the next MCP tick, about 17 ms. A zero duration completes immediately. In a program, you can supply a completion handler with a duration. A new tone replaces the previous one and keeps its paused state.
+= Program with a completion SUB
+PLAY TONE 440, 660, 250, ToneDone
+PAUSE 400
+END
+
+SUB ToneDone
+  PRINT "Tone complete"
+END SUB
+~ You hear 440 Hz on the left and 660 Hz on the right. At natural completion the interpreter calls the parameterless SUB once.
+
+@ X PLAY WAV | PLAY WAV path$ [, handler] | Play a PCM WAV file or a directory playlist.
+For a single file, supply a path on a mounted MCP volume. MMBasic adds `.wav` when the filename has no extension. The file must be RIFF WAV with uncompressed mono or stereo PCM, 8 or 16 bits per sample, at 10 through 48,000 frames per second. Mono plays on both channels.
+
+WAV files through 65,536 frames are loaded before playback. For a longer file, BASIC fills a 256 KiB PCM buffer before starting and keeps refilling it from storage during playback. The duration of a long file is limited by MCP's file-size limits and available storage. On A2560Me, WAV streaming requires FPGA build 67 or later. If playback runs out of sample data because storage or BASIC cannot service the stream in time, playback stops and `MM.ERRNO` and `MM.ERRMSG$` report the error.
+= Play a long WAV and let it finish inside a program
+PLAY WAV "MUSIC/CONCERT"
+DO WHILE MM.INFO$(SOUND) <> "OFF"
+  PAUSE 50
+LOOP
+IF MM.ERRNO <> 0 THEN PRINT MM.ERRMSG$
+~ The program stays active until the last sample plays or playback stops.
+
+To play a directory, pass the directory path, or pass `""` to use the current directory. Tracks are played in case-insensitive filename order. The playlist includes the first 20 `.wav` files in that order and excludes subdirectories. The filenames are collected when playback starts. A later `CHDIR` leaves the playlist pointing at the original directory. If a track cannot be opened, decoded, or streamed during automatic advance, playback stops and the BASIC error values are set. There is no completion callback in this case.
+= Play an entire directory with a completion handler
+PLAY WAV "MUSIC", AlbumDone
+DO WHILE MM.INFO$(SOUND) <> "OFF"
+  PAUSE 50
+LOOP
+IF MM.ERRNO <> 0 THEN PRINT MM.ERRMSG$
+END
+
+SUB AlbumDone
+  PRINT "Playlist finished"
+END SUB
+~ The handler runs once after the last track ends. For a single file it runs once at the end of that file.
+
+@ X PLAY MP3 | PLAY MP3 path$ [, handler] | Gen2 only. Stream an MP3 file or playlist.
+`PLAY MP3` is available only on **mcp-gen2 (A2560Me)** with FPGA build 70 or later. The VS1053b decodes mono and stereo MPEG Layer III files as BASIC streams them from MCP storage. Use a file with a standard constant or variable bitrate. MMBasic skips leading ID3v2 tags and adds `.mp3` when the filename has no extension.
+
+Pass a directory to play up to 20 `.mp3` files in case-insensitive filename order, or pass `""` to use the current directory. `PLAY NEXT` and `PLAY PREVIOUS` select tracks in an active directory playlist. In a running program, an optional completion handler runs once after the file or the last playlist track finishes naturally. A storage or decoder error during playback stops the sound and sets `MM.ERRNO` and `MM.ERRMSG$`.
+
+= Play a single MP3 at the BASIC prompt on Gen2
+PLAY MP3 "MUSIC/THEME"
+PRINT MM.INFO$(SOUND); " "; MM.INFO$(TRACK)
+PLAY PAUSE
+PLAY RESUME
+PLAY STOP
+~ While playing, the query reports `MP3 MUSIC/THEME.mp3`. When you pause, the decoder plays the audio it has already buffered. Resume continues feeding from the same file.
+
+@ X PLAY ARRAY | PLAY ARRAY left%(), right%(), rate [, first [, end [, handler]]] | Play packed signed 16-bit samples held in arrays.
+Supply equally sized one-dimensional integer arrays. An integer packs two signed samples, with the earliest sample in its lowest 16 bits. The left and right arrays may be the same. The rate is 10 through 48,000 frames per second. Sample offsets start at zero even with `OPTION BASE 1`. The optional first offset is inclusive. The optional end offset is exclusive. Their defaults select the entire array. Each frame holds one sample from each channel, and the selected range must fit within 65,536 frames. BASIC copies the range before it starts playing, so the source arrays can be changed or erased afterward.
+= Generate a short pitched sound in two arrays
+DIM left%(249), right%(249)
+FOR n% = 0 TO 249
+  left%(n%) = &H2710D8F0
+  IF n% AND 1 THEN right%(n%) = &HEC78EC78 ELSE right%(n%) = &H13881388
+NEXT n%
+PLAY ARRAY left%(), right%(), 2000
+ERASE left%, right%
+PAUSE 300
+~ The lowest word of the left value is `D8F0` (-10,000), followed by `2710` (10,000). Alternating those two samples at 2,000 frames per second gives the left channel a 1,000 Hz pitch. The right channel repeats a four-sample pattern at 500 Hz.
+
+@ X PLAY MODFILE | PLAY MODFILE file$ [, rate] | Loop a ProTracker-style module.
+Use a supported 31-instrument MOD file up to 1 MiB. MCP renders it at the requested rate from 8000 to 48000 Hz. The default is 22050 Hz. Both boards use the hardware PCM streaming path, which requires FPGA build 67 or later on Gen2. `PLAY STOP` stops the song and its effects.
+= Play a module until stopped
+PLAY MODFILE "TUNE.MOD", 22050
+PAUSE 2000
+PLAY STOP
+
+@ X PLAY MODSAMPLE, MM.INFO SAMPLE PLAYING | PLAY MODSAMPLE instrument, slot [, volume [, rate]]; MM.INFO(SAMPLE PLAYING slot) | Trigger and query embedded tracker samples.
+While a module plays, select its instrument number 1 through 31 and an effect slot 1 through 4. Volume ranges from 0 to 64 and defaults to 64. The sample rate defaults to 16000 Hz and can range from 150 to 48000 Hz. The query returns 1 while the renderer has the slot active, or 0 when it is free. Samples are mixed into the queued PCM stream and become audible as that data reaches the output.
+= Play an instrument when slot 1 is free
+PLAY MODFILE "TUNE.MOD"
+IF MM.INFO(SAMPLE PLAYING 1) = 0 THEN PLAY MODSAMPLE 1, 1, 48, 16000
+PAUSE 1000
+PLAY STOP
+
+@ X PLAY EFFECT | PLAY EFFECT file$ [, handler] | Play a WAV effect concurrently with a module.
+Uses a separate stereo PCM voice while a MOD file is playing. The WAV format is the same as for `PLAY WAV`. An effect can have up to 65,536 frames. A second effect replaces the current WAV effect. A completion handler runs after natural completion. `PLAY PAUSE`, `RESUME` and `VOLUME` apply to the combined audio.
+= Play music with a WAV effect
+PLAY MODFILE "TUNE.MOD", 22050
+PLAY EFFECT "CLICK.WAV"
+PAUSE 2000
+PLAY STOP
+
+@@ audio-transport | Playback controls and status
+@ X PLAY PAUSE, PLAY RESUME | PLAY PAUSE; PLAY RESUME | Pause and continue the current sound.
+For PCM playback, Pause ramps the output down and holds the sample position. Resume continues from that position. For Gen2 MP3 playback, Pause suspends file reads. The decoder plays its buffered audio before going quiet. The delay depends on the bitrate and the amount queued. Resume feeds the next bytes from the current file. For a timed tone, the paused time is excluded from its duration. Repeating Pause while paused is harmless. Resume requires a paused sound.
+= Listen, pause, and continue
+PLAY TONE 330, 440, 500
+PAUSE 150
+PLAY PAUSE
+PRINT MM.INFO$(SOUND)
+PAUSE 300
+PLAY RESUME
+PAUSE 500
+~ The query reports `PAUSED` and the tone continues after Resume.
+
+@ X PLAY NEXT, PLAY PREVIOUS | PLAY NEXT; PLAY PREVIOUS | Move to the next or previous playlist track.
+The selected track starts at its beginning. When playback is paused, the selection changes and remains paused until `PLAY RESUME`. At the last track, `PLAY NEXT` leaves it playing. At the first track, `PLAY PREVIOUS` leaves it playing. Both commands work with WAV directory playlists and with MP3 directory playlists on Gen2.
+= Browse a playlist at the BASIC prompt
+CHDIR "MUSIC"
+PLAY WAV ""
+PLAY NEXT
+PRINT MM.INFO$(TRACK)
+PLAY PREVIOUS
+PRINT MM.INFO$(TRACK)
+PLAY STOP
+~ With `01-INTRO.WAV` and `02-WALTZ.WAV` in the directory, the first query shows the full path to `02-WALTZ.WAV` and the second shows the path to `01-INTRO.WAV`. Enter the commands while playback is active.
+
+@ X PLAY STOP, PLAY CLOSE | PLAY STOP; PLAY CLOSE | Stop playback and release its buffer.
+Both spellings stop the current sound, including a paused sound, and release any open audio file and playlist. The PCM player ramps to silence. The MP3 decoder mutes and cancels the stream. Manual stops cancel completion handlers.
+= End an indefinite tone
+PLAY TONE 440, 0
+PAUSE 200
+PLAY CLOSE
+PRINT MM.INFO$(SOUND)
+~ The output returns to silence and the query prints `OFF`.
+
+@ X PLAY VOLUME | PLAY VOLUME left [, right]; PLAY VOLUME , right | Change left and right playback gain independently.
+Each level ranges from 0 through 100. Zero silences the corresponding side. Omitted levels keep their current setting. The PCM hardware ramps changes during playback. The Gen2 MP3 decoder applies its own per-channel gain. You can set the volume before playing a sound or while playback is paused.
+= Reduce only the right channel
+PLAY TONE 440, 550, 400
+PLAY VOLUME , 25
+PAUSE 500
+PLAY VOLUME 100, 100
+
+@ X MM.INFO SOUND, MM.INFO TRACK | MM.INFO$(SOUND); MM.INFO$(TRACK) | Query the sound mode and current filename.
+`SOUND` returns `OFF`, `TONE`, `WAV`, `ARRAY`, `MODFILE`, `PAUSED`, or `MP3` on Gen2. `TRACK` returns the path supplied for a single audio file, with the default extension appended if needed. In a playlist it returns the current track’s absolute MCP path. It keeps reporting that path during a pause and returns `OFF` when no audio file is active. Both keys also work with `MM.INFO()`. Completion handlers run at safe interpreter boundaries. Use a parameterless SUB or a label or line number whose handler ends in `IRETURN`.
+= Query a named audio file
+PLAY WAV "ALERT"
+PRINT MM.INFO$(SOUND); " "; MM.INFO$(TRACK)
+PLAY STOP
+PRINT MM.INFO$(SOUND); " "; MM.INFO$(TRACK)
+~ For a clip long enough to reach the first query, it prints `WAV ALERT.wav`, followed by `OFF OFF` after Stop.

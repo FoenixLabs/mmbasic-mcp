@@ -13,7 +13,7 @@ import wave
 
 from run import HERE, emulator_paths, fat_media
 
-sys.path.insert(0, str(HERE.parents[1] / "mcp"))
+sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 from pcm_link import pcm_linker_script
 
 

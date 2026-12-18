@@ -1,0 +1,224 @@
+@@ graphics-modes | Display modes and drawing pages
+@ C MODE | MODE TEXT; MODE 8 [, depth]; MODE GAME width, height | Select text, a GUI bitmap, or an indexed game display.
+Both MCP ports provide the following modes. Resolution here means drawing coordinates. The 320-wide game modes double each pixel and line on output.
+
+| Mode | Drawing size | Colour | Display |
+|---|---|---|---|
+| `MODE TEXT` | MCP console | MCP text palette | Console |
+| `MODE 8, 16` | 640 × 480 | RGB565 | GUI bitmap with MCP text overlay |
+| `MODE 8, 8` | 640 × 480 | 256 palette entries | GUI bitmap with MCP text overlay |
+| `MODE GAME 320, 240` | 320 × 240 | 256 palette entries | Doubled 640 × 480 output |
+| `MODE GAME 320, 200` | 320 × 200 | 256 palette entries | Doubled 640 × 400 output |
+| `MODE GAME 640, 480` | 640 × 480 | 256 palette entries | Native 640 × 480 output |
+| `MODE GAME 640, 400` | 640 × 400 | 256 palette entries | Native 640 × 400 output |
+
+`MODE 8` defaults to 16 bits. Only these graphics modes are supported. Gen2 game modes require FPGA build 60 or later. Each mode change clears both pages and releases framebuffer, BLIT, tiles, and sprites. `MM.HRES` and `MM.VRES` report the current drawing target. Coordinates start at the top left. The GUI uses normal 1280 × 960 monitor timing. The game engine takes over the monitor output, so use `TEXT` for an on-screen HUD. MCP console output still reaches the terminal transport.
+
+`MODE TEXT`, an unhandled error, Ctrl+C, or `QUIT` restores the console. A program-owned mode also ends when that program ends. RUN, NEW, program loads and CHAIN return graphics to text while resetting the program state. EDIT and FM temporarily show the console while they are open.
+= Draw on the GUI bitmap from the prompt
+MODE 8, 16
+BOX 30, 40, 200, 100, 1, RGB(WHITE), RGB(BLUE)
+MODE TEXT
+
+@ C PAGE | PAGE WRITE target; PAGE DISPLAY n; PAGE FLIP; PAGE COPY source TO target [, I or B [, T]]; PAGE SCROLL source,dx,dy[,fill] | Select, present or copy graphics pages.
+Pages 0 and 1 have the current mode's width, height, and colour depth. `PAGE WRITE` selects the drawing target without changing the displayed page. Use `PAGE WRITE FRAMEBUFFER` or `PAGE WRITE #n` to draw in an off-screen surface. `MM.HRES` and `MM.VRES` report that surface's dimensions. `PAGE DISPLAY` displays page 0 or 1 after a frame boundary. `PAGE FLIP` displays the other page and makes the previously displayed page the write page. Finish the drawing before presenting it.
+
+`PAGE COPY` copies between equally sized surfaces, accepts a comma in place of `TO`, and accepts `FRAMEBUFFER` or an allocated buffer such as `#2` on either side. `I` starts immediately. `B` waits for the refresh boundary before starting. Copying to a visible page can still show partial results. `T` leaves destination pixels unchanged wherever the source's stored value is zero. Use a page flip when a whole frame must change together.
+`PAGE SCROLL` shifts the selected surface right for positive `dx` and up for positive `dy`. Use page 0 or 1, `FRAMEBUFFER`, or a buffer such as `#2`. Exposed edges wrap by default, keep their existing pixels with a fill of -1, or take the supplied RGB colour.
+= Scroll a buffer eight pixels to the right
+MODE GAME 320, 240
+BLIT CREATE #2, 64, 64
+PAGE WRITE #2
+BOX 50, 20, 10, 10, 0, , RGB(RED)
+PAGE SCROLL #2, 8, 0
+PAGE WRITE 0
+BLIT WRITE #2, 10, 10, 4
+~ The part crossing the right edge wraps to the left edge.
+= Build a picture out of sight
+MODE 8, 16
+PAGE WRITE 1
+CLS RGB(BLACK)
+CIRCLE 320, 240, 70, 2, 1, RGB(WHITE), RGB(BLUE)
+PAGE FLIP
+~ Page 1 is displayed and page 0 becomes the drawing page.
+
+@ C WAIT VBLANK | WAIT VBLANK | Wait for a display refresh.
+In a game mode this waits for the next vertical blanking transition. In a GUI mode it waits two MCP ticks to allow the video engine to latch a full refresh. Use `PAGE DISPLAY` or `PAGE FLIP` to present a completed page.
+= Pace a game loop
+MODE GAME 320, 240
+FOR frame% = 1 TO 10
+  WAIT VBLANK
+NEXT frame%
+
+@@ graphics-drawing | Pixels, shapes and bitmap text
+@ C PIXEL | PIXEL x, y [, colour]; PIXEL INDEX x, y, index | Draw one pixel.
+The default drawing colour is white. In an indexed mode the RGB value is matched to the palette. `PIXEL INDEX` writes an index from 0 to 255 directly. In game layers index 0 is transparent. RGB black maps to index 0, so set a nonzero palette entry to black and use `PIXEL INDEX` when opaque black is required. Points outside the target are clipped.
+= Set an exact palette index
+MODE 8, 8
+PALETTE SET 20, RGB(YELLOW)
+PIXEL INDEX 22, 30, 20
+
+@ F PIXEL, PIXELINDEX | PIXEL(x, y [, page]); PIXELINDEX(x, y [, page]) | Read stored RGB or palette indexes.
+Read the current drawing page, a numbered page or `FRAMEBUFFER`. `PIXEL` expands stored RGB565 channels or looks up an indexed colour. `PIXELINDEX` requires an indexed mode. An out-of-bounds read returns zero. Both read the bitmap before game layers are composed.
+= Check a stored index and its colour
+MODE 8, 8
+PALETTE SET 20, RGB(YELLOW)
+PIXEL INDEX 22, 30, 20
+PRINT PIXELINDEX(22, 30)
+PRINT HEX$(PIXEL(22, 30))
+~ Prints 20 and FFFF00.
+
+@ C LINE | LINE x1, y1, x2, y2 [, width [, colour]] | Draw a line including both endpoints.
+Width is from 1 through 32 and defaults to 1. The default colour is white. Coordinates outside the drawing area are clipped.
+= Draw a diagonal
+MODE 8, 16
+LINE 20, 20, 100, 70, 2, RGB(RED)
+
+@ C BOX | BOX x, y, width, height [, borderWidth [, colour [, fill]]] | Draw an outlined or filled rectangle.
+Position is the top left. Dimensions are positive. The border defaults to one pixel and white. A border width of 0 suppresses it. Omit the fill or use -1 to leave the centre untouched.
+= Draw a solid panel
+MODE 8, 16
+BOX 30, 40, 100, 50, 0, , RGB(BLUE)
+
+@ C CIRCLE | CIRCLE x, y, radius [, width [, aspect [, colour [, fill]]]] | Draw a circle or ellipse.
+Position is the centre. A width of 0 suppresses the border. The default width is 1 and the default colour is white. Aspect scales the horizontal radius and ranges from 0.125 through 8. A fill of -1 or an omitted fill leaves the interior untouched.
+= Draw a filled ellipse
+MODE 8, 16
+CIRCLE 100, 100, 35, 2, 1.5, RGB(WHITE), RGB(GREEN)
+
+@ C TRIANGLE | TRIANGLE x1, y1, x2, y2, x3, y3 [, colour [, fill]] | Draw three connected edges and an optional fill.
+Coordinates are the three vertices. The one-pixel outline defaults to white. Fill is optional and -1 leaves the interior untouched.
+= Draw an arrow
+MODE GAME 320, 240
+TRIANGLE 40, 20, 60, 40, 20, 40, RGB(WHITE), RGB(RED)
+
+@ C TEXT | TEXT x, y, text$ [, align [, font [, scale [, colour [, background]]]]] | Draw bitmap lettering on the current page.
+Choose L, C or R for horizontal alignment. Y is the top row. Font 1 is the supplied 8×13 bitmap font. Scale is from 1 through 8. Omit the background or pass -1 for transparent lettering. The default foreground is white. This command draws to the graphics page rather than changing the console cursor.
+= Draw a centred HUD label
+MODE GAME 320, 240
+TEXT 160, 8, "READY", C, 1, 2, RGB(YELLOW)
+
+@@ graphics-images | Off-screen storage and blits
+@ C FRAMEBUFFER | FRAMEBUFFER CREATE [w [, h]]; FRAMEBUFFER WRITE; FRAMEBUFFER WINDOW x, y, page [, I or B]; FRAMEBUFFER CLOSE | Draw in an off-screen bitmap and copy a viewport.
+There is one framebuffer with the current mode's colour depth. The dimensions default to the screen and may be up to 1600 × 1200 if memory permits. `FRAMEBUFFER WRITE` makes it the current drawing target. Select a page with `PAGE WRITE` before replacing it. `FRAMEBUFFER WINDOW` copies a page-sized region into page 0 or 1. `I` starts immediately and `B` waits for the refresh boundary first. `FRAMEBUFFER CLOSE` releases the surface and returns writing to page 0 if needed.
+= Draw a larger world and copy a window to page 1
+MODE 8, 16
+FRAMEBUFFER CREATE 800, 600
+FRAMEBUFFER WRITE
+BOX 100, 80, 200, 140, 0, , RGB(BLUE)
+FRAMEBUFFER WINDOW 100, 80, 1
+PAGE DISPLAY 1
+FRAMEBUFFER CLOSE
+
+@ C BLIT | BLIT CREATE b,w,h; BLIT READ b,x,y,w,h[,page]; BLIT WRITE b,x,y[,flags]; BLIT COPY sx,sy,x,y,w,h[,source[,flags]]; BLIT LOAD b,file$[,x,y,w,h]; BLIT LOADPNG b,file$[,x,y,w,h]; BLIT CLOSE b | Capture, stamp, move or load rectangular images.
+Buffers are numbered 1 through 64. Prefix the number with # when the command also accepts page numbers. `CREATE` allocates a blank buffer in the current mode's depth, up to 1600 × 1200 if memory permits. Close an occupied slot before reusing it. `READ` captures a rectangle wholly inside the source and requires matching dimensions when replacing the contents of an existing buffer. `WRITE` clips at the destination boundaries. Set flags 1 for horizontal mirroring, 2 for vertical mirroring, or 4 to skip source pixels with stored value zero. Add flags together.
+
+`COPY` draws a rectangle into the current write page. Supply page 0 or 1, `FRAMEBUFFER`, or an image buffer such as `#2` as the source. Each source uses its own pixel coordinates. The source and destination must have the same pixel depth. Leave the source blank to copy within the write page, including when you supply flags. Overlapping copies work within the write page. Flags are the same as for `WRITE`. Mirroring requires a separate source.
+
+`LOAD` and `LOADBMP` read uncompressed Windows BMPs up to 1600 × 1200. They accept 8-bit palettes and 24- or 32-bit pixels. The loader handles top-down rows and padding, and ignores alpha. Optional coordinates crop the image. An omitted width or height extends to the edge. Reloading the selected buffer keeps it selected. `CLOSE` frees it and selects page 0 if needed.
+= Capture and stamp a drawing with transparent zero pixels
+MODE 8, 16
+BOX 8, 8, 32, 32, 1, RGB(WHITE), RGB(BLUE)
+BLIT READ #1, 8, 8, 32, 32
+BLIT WRITE #1, 80, 40, 5
+BLIT CLOSE #1
+= Draw into an off-screen buffer and stamp it onto a page
+MODE GAME 320, 240
+BLIT CREATE #2, 32, 16
+PAGE WRITE #2
+BOX 20, 4, 8, 8, 0, , RGB(YELLOW)
+PAGE WRITE 0
+BOX 40, 30, 16, 16, 0, , RGB(BLUE)
+BLIT COPY 16, 0, 40, 30, 16, 16, #2, 4
+BLIT CLOSE #2
+~ The yellow square appears on the blue background. Zero pixels from the buffer leave the blue pixels visible.
+
+@ X LOAD PNG | LOAD PNG file$[,x,y,cutoff] | Draw a PNG into the current drawing target.
+Both PNG loaders accept noninterlaced RGB, RGBA, 8-bit greyscale, and indexed PNGs. The maximum image size is 1600 × 1200. `LOAD PNG` defaults to destination 0,0 and skips pixels with alpha below 128. An explicit cutoff from 1 to 15 multiplies that value by 16. Use 0 to draw every pixel. `BLIT LOADPNG` takes the same optional source crop as BMP and stores pixels below alpha 128 as zero. For keyed drawing, opaque pixels are mapped to nonzero values. Set a nonzero palette slot to black when an exact opaque black is needed in indexed graphics.
+= Stamp a region from a PNG sheet
+MODE GAME 320, 240
+BLIT LOADPNG #5, "SHEET.PNG", 16, 0, 16, 16
+BLIT WRITE #5, 80, 60, 4
+BLIT CLOSE #5
+= Load a PNG directly with an alpha cutoff of 128
+LOAD PNG "PANEL.PNG", 200, 0, 8
+
+@ C PALETTE | PALETTE SET index, colour [, alpha] | Set a colour shared by indexed graphics layers.
+Indexes are 0 through 255. RGB is 0 through &HFFFFFF. Alpha is 0 through 255 and defaults to 255. The game engines use alpha with their palettes. The GUI uses RGB. Changing the palette recolours existing indexed pixels. The default palette is RGB332. Palette changes can affect the frame being scanned, so update during vertical blanking when a clean transition matters.
+= Recolour an existing indexed pixel
+MODE 8, 8
+PIXEL INDEX 10, 10, 17
+PALETTE SET 17, RGB(CYAN)
+
+@@ graphics-game | Native tilemaps and sprites
+@ C TILEMAP | TILEMAP CREATE id,cols,rows; TILEMAP TILE id,tile,index; TILEMAP LOAD id,tile,file$[,x,y]; TILEMAP ATLAS id,first,page,cols,rows[,step[,background]]; TILEMAP SET id,x,y,tile[,flip]; TILEMAP FILL id,tile; TILEMAP SHOW id,layer | Build a native 16×16 tilemap and attach it to a game layer.
+Maps are numbered 1 through 4. Width and height in tiles can each be 32, 64, 128 or 256. Coordinates are zero-based. Tiles are numbered 0 through 1023; tile 0 is empty. `TILE` sets the 256 pixels in a tile to one palette index. `LOAD` takes a 16×16 patch from a supported BMP and converts it to the shared palette. `SET` edits a cell, with optional flip bits 1 for horizontal and 2 for vertical. `FILL` sets all cells to the same tile. `SHOW` displays a map on layer 0 through 3 and resets its scroll. Use map 0 to hide the layer. Asset and tilemap edits change display memory directly, so prepare a map before showing it if its changes must appear together.
+`ATLAS` copies a grid of 16×16 images from the top-left corner of an indexed page, a framebuffer, or a BLIT buffer. The first tile is written at `first`, followed by the remaining tiles in row-major order. The step between source images is 16 pixels by default and can be larger for atlases with gutters. The grid must fit inside its source and the last tile must be at most 1023. For each source pixel with index zero, `background` supplies the corresponding pixel of a tile already present in this map. Omit it or use zero to keep index zero transparent. The background tile is read before the import starts, so it can be within the destination range.
+= Scroll a two-colour tiled scene
+MODE GAME 320, 240
+PALETTE SET 1, RGB(BLUE)
+PALETTE SET 2, RGB(CYAN)
+TILEMAP CREATE 1, 32, 32
+TILEMAP TILE 1, 1, 1
+TILEMAP TILE 1, 2, 2
+TILEMAP FILL 1, 1
+TILEMAP SET 1, 2, 2, 2
+TILEMAP SHOW 1, 0
+LAYER SCROLL 0, 16, 0
+
+
+= Import an indexed 2 by 2 tile sheet with a one-pixel gutter
+MODE GAME 320, 240
+BLIT LOADPNG #5, "ROOM.PNG"
+TILEMAP CREATE 1, 64, 64
+TILEMAP ATLAS 1, 1, #5, 2, 2, 17
+TILEMAP FILL 1, 1
+TILEMAP SET 1, 4, 3, 4
+TILEMAP SHOW 1, 0
+
+@ C LAYER | LAYER SCROLL layer, x, y | Set the scroll origin of a native tile layer.
+Layer is 0 through 3. The layer must already have a tilemap attached. X and Y are absolute offsets in logical pixels, with negative values allowed. The map wraps in both directions. A new scroll origin is latched by the game engine with its next frame.
+= Pan to the next tile row after attaching a map
+LAYER SCROLL 0, 0, 16
+
+@ C SPRITE | SPRITE LOAD[BMP] id,file$[,x,y]; SPRITE FILL id,index; SPRITE SHOW id,x,y[,layer[,flip]]; SPRITE HIDE id; SPRITE CLOSE id; SPRITE COMMIT; SPRITE QUEUE image,x,y[,flip]; SPRITE PRESENT map | Stage and present 16×16 native sprites.
+Both ports expose 128 image slots and four sprite layers or groups. `LOAD` and `LOADBMP` read 16×16 BMP patches. `FILL` creates a solid indexed sprite. Index 0 is transparent. `SHOW` sets a sprite's position, layer 0 through 3, and optional flip bits 1 for horizontal and 2 for vertical. Coordinates range from -1024 through 1023. `HIDE` hides a sprite and retains its image. `CLOSE` clears the slot. `COMMIT` sends staged attributes to the game's next frame and updates the software collision results.
+
+Within a layer lower sprite numbers appear above higher numbers. The bitmap HUD is above the sprites, and tilemaps form the background. Gen1 provides up to 64 slots per group and draws at most 32 in that group on each scanline. Gen2 provides 32 slots per layer and draws at most 64 sprites total on each scanline. `MM.INFO(SPRITE OVERFLOW)` returns the Gen1 sticky overflow group mask or the Gen2 dropped-scanline count. Use keyed BLIT writes for larger images.
+`QUEUE` stages an image number from 1 through 1023, a logical position, and optional flip bits. Multiple queued sprites can share the same image. Fully offscreen entries are skipped. Up to 128 on-screen entries can be queued per frame across both ports. Later entries appear in front of earlier entries, subject to the hardware scanline limits. `PRESENT` uses the specified tilemap's atlas for the whole batch, submits it for the next frame, and clears the queue. Present an empty queue to remove the previous batch. Keep the atlas available while the batch is displayed.
+
+Queued sprites use the same display layers as `SHOW` and `COMMIT`. Use one presentation method per frame. The `SPRITE()` queries report the numbered sprites managed by `SHOW` and `COMMIT`. A program using queued sprites can maintain its own collision state.
+= Animate a sprite over a transparent HUD bitmap
+MODE GAME 320, 240
+PALETTE SET 3, RGB(YELLOW)
+SPRITE FILL 1, 3
+FOR x% = 10 TO 60
+  SPRITE SHOW 1, x%, 50, 0
+  SPRITE COMMIT
+  WAIT VBLANK
+NEXT x%
+SPRITE HIDE 1
+SPRITE COMMIT
+
+
+= Reuse an atlas image for two actors
+MODE GAME 320, 240
+BLIT LOADPNG #5, "ACTORS.PNG"
+TILEMAP CREATE 3, 32, 32
+TILEMAP ATLAS 3, 1, #5, 4, 2, 17
+SPRITE QUEUE 2, 30, 60
+SPRITE QUEUE 2, 70, 60, 1
+SPRITE PRESENT 3
+WAIT VBLANK
+
+@ F SPRITE | SPRITE(X,id); SPRITE(Y,id); SPRITE(W,id); SPRITE(H,id); SPRITE(E,id); SPRITE(C,id[, hit]) | Query sprite placement and collisions.
+X and Y return the staged position or -1000 when hidden. W and H are 16 for a loaded sprite and 0 for an empty slot. E returns the last committed screen-edge bits: 1 left, 2 right, 4 top, 8 bottom. C returns up to seven contacts that began at the last commit, or -1 when none began. Supply a one-based hit index to read the other sprite's number or &HF1 through &HF4 for left, right, top or bottom. Software uses rectangle contacts on the same layer, or across layers if either sprite is on layer 0. A contact is reported again after the objects separate and touch again.
+= Check a collision between two sprite rectangles
+MODE GAME 320, 240
+SPRITE FILL 1, 20
+SPRITE FILL 2, 30
+SPRITE SHOW 1, 50, 50
+SPRITE SHOW 2, 60, 50
+SPRITE COMMIT
+PRINT SPRITE(C, 1, 1)
+~ Prints 2, the sprite that just touched sprite 1.

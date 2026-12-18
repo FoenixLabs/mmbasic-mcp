@@ -1,0 +1,375 @@
+@@ decisions | Decisions and selection
+@ C IF, ELSEIF, ELSE IF, ELSE, ENDIF, END IF | IF test THEN statement [ELSE statement]; IF test THEN ... ENDIF | Choose statements according to a numeric test.
+Zero is false and any nonzero value is true. Put statements after `THEN` for a one-line conditional. For a block, end the opening line at `THEN`, use optional `ELSEIF` arms and an optional final `ELSE`, and close it with `ENDIF`. The spellings `ELSE IF` and `END IF` do the same work in a block. The first true arm runs.
+= One-line form
+n% = 3
+IF n% > 0 THEN PRINT "positive" ELSE PRINT "zero or negative"
+= Block form with both spellings
+n% = 3
+IF n% < 0 THEN
+  PRINT "negative"
+ELSEIF n% = 0 THEN
+  PRINT "zero"
+ELSE IF n% < 10 THEN
+  PRINT "one digit"
+ELSE
+  PRINT "large"
+END IF
+IF n% = 3 THEN
+  PRINT "three"
+ENDIF
+~ The block prints `one digit` followed by `three`.
+
+@ C SELECT CASE, CASE, CASE ELSE, END SELECT | SELECT CASE value; CASE item [, ...]; CASE ELSE; END SELECT | Match one value against several alternatives.
+Evaluate the selector once. Each `CASE` may list exact values, inclusive ranges using `TO`, or comparisons such as `IS >= 10`. Only the first matching arm runs. An optional `CASE ELSE` catches everything else and `END SELECT` closes the block.
+= Example
+grade% = 85
+SELECT CASE grade%
+  CASE 90 TO 100
+    PRINT "A"
+  CASE 80 TO 89
+    PRINT "B"
+  CASE IS >= 60
+    PRINT "pass"
+  CASE ELSE
+    PRINT "review"
+END SELECT
+~ Prints `B`.
+
+@@ loops | Counted and conditional loops
+@ C FOR, NEXT | FOR counter = first TO last [STEP increment]; NEXT [counter [, ...]] | Repeat with a changing counter.
+The counter runs from the start toward the inclusive limit. The step defaults to 1. Use a negative step for a countdown. `NEXT` can omit its counter to use the innermost loop. With several counters on one `NEXT`, list the innermost first.
+= Example
+FOR i% = 5 TO 1 STEP -2
+  PRINT i%
+NEXT i%
+~ Prints 5, 3 and 1.
+
+@ C EXIT FOR | EXIT FOR | Leave the innermost counted loop.
+Use inside a running `FOR` block. Execution resumes after the matching `NEXT`. Use `CONTINUE FOR` if the current iteration should end and the loop should keep going.
+= Example
+FOR i% = 1 TO 10
+  IF i% = 4 THEN EXIT FOR
+  PRINT i%
+NEXT i%
+~ Prints 1, 2 and 3.
+
+@ C DO, LOOP | DO [WHILE test]; LOOP [WHILE test | UNTIL test] | Repeat until a test stops the loop.
+Use `DO WHILE` to test before the body. With a plain `DO`, use `LOOP WHILE` to continue for a true condition or `LOOP UNTIL` to stop for a true condition. A trailing test runs after the body, so the body executes at least once. Use a plain `LOOP` with a leading test.
+= Test before entering
+n% = 2
+DO WHILE n% > 0
+  PRINT n%
+  INC n%, -1
+LOOP
+= Test after the body
+n% = 0
+DO
+  INC n%
+LOOP UNTIL n% = 3
+PRINT n%
+
+@ C WHILE, WEND | WHILE test; WEND | Run a pre-test loop.
+`WHILE` checks the condition before the first iteration and before each subsequent iteration. `WEND` returns to that test. These delimiters express the same pre-test structure as `DO WHILE ... LOOP`.
+= Example
+n% = 1
+WHILE n% <= 3
+  PRINT n%
+  INC n%
+WEND
+
+@ C EXIT DO, EXIT | EXIT DO; EXIT | Leave the current conditional loop.
+Either spelling leaves the active conditional loop, including a `WHILE ... WEND` loop. Execution resumes after its closing statement. A counted loop requires `EXIT FOR`.
+= Both spellings
+DO
+  EXIT DO
+LOOP
+WHILE 1
+  EXIT
+WEND
+PRINT "both loops ended"
+
+@@ branches | Branches and subroutines
+@ C GOTO | GOTO target | Jump to a line number or label.
+A label followed by a colon can identify a source location. `GOTO` transfers control without keeping a return address. For code that should return to its caller, use `GOSUB` or a named routine.
+= Example
+GOTO ready
+PRINT "skipped"
+ready:
+PRINT "ready"
+
+@ C GOSUB, RETURN | GOSUB target; RETURN | Call a label-based routine and return.
+`GOSUB` records the next statement and then branches. `RETURN` resumes there or returns early from a named `SUB`. Use `END` or a branch to keep ordinary execution from falling into a label-based routine.
+= Example
+GOSUB report
+PRINT "back"
+END
+report:
+PRINT "report"
+RETURN
+~ Prints `report`, then `back`.
+
+@ C ON | ON index GOTO target [, ...]; ON index GOSUB target [, ...]; ON ERROR mode | Choose a branch or set error handling.
+For a branch list, indexes start at 1. Zero and indexes beyond the list continue with the next statement. `GOSUB` records a return address. `ON ERROR` is the other form. `ABORT` stops on errors, `IGNORE` keeps running, `SKIP [n]` tolerates errors for the next n statements including the failing statement, and `CLEAR` clears the stored error while retaining the current policy.
+= Branch list
+ON 2 GOSUB north, south
+END
+north:
+PRINT "north"
+RETURN
+south:
+PRINT "south"
+RETURN
+= Error policy
+ON ERROR SKIP
+ERROR "check input"
+IF MM.ERRNO <> 0 THEN PRINT MM.ERRMSG$
+ON ERROR CLEAR
+ON ERROR ABORT
+~ The branch list prints `south`. The error example prints `check input` and continues.
+
+@@ user-routines | Named routines and return values
+@ C SUB, END SUB, EXIT SUB | SUB name [(parameters)]; END SUB; EXIT SUB | Define and leave a named subroutine.
+Call a subroutine by writing its name as a command, followed by arguments if needed. `END SUB` returns normally. `EXIT SUB` or `RETURN` can leave early. Declarations inside a routine should use `LOCAL` or `STATIC` when the name belongs to that routine.
+= Example
+showCount 3
+showCount 0
+END
+SUB showCount(n AS INTEGER)
+  IF n = 0 THEN EXIT SUB
+  PRINT n
+END SUB
+~ Prints 3 once.
+
+@ C FUNCTION, END FUNCTION, EXIT FUNCTION | FUNCTION name(parameters); END FUNCTION; EXIT FUNCTION | Define an expression that returns a value.
+Assign the result to the function's own name. A type suffix or return declaration determines the result type. `END FUNCTION` returns the assigned value, and `EXIT FUNCTION` returns it early. Use local variables for temporary work.
+= Example
+PRINT nonnegative%(5); nonnegative%(-2)
+END
+FUNCTION nonnegative%(n AS INTEGER)
+  nonnegative% = 0
+  IF n < 0 THEN EXIT FUNCTION
+  nonnegative% = n
+END FUNCTION
+~ Prints 5 and 0.
+
+@@ diagnostic | Error handling and tracing
+@ C ERROR | ERROR [message$] | Raise an interpreter error deliberately.
+Use an error to reject invalid program input or stop a faulty operation. The current `ON ERROR` policy governs whether execution stops, resumes, or records the error. `ERROR` on its own raises a generic error.
+= Example
+ON ERROR SKIP
+ERROR "Amount is required"
+PRINT MM.ERRMSG$
+ON ERROR ABORT
+~ Prints `Amount is required`. The program continues past the failed statement.
+
+@ F MM.ERRNO, MM.ERRMSG$ | MM.ERRNO; MM.ERRMSG$ | Read the last recorded error and its message.
+Use the numeric value to test for a recorded error and the string for a diagnostic. The stored message may be shorter than a console diagnostic. `ON ERROR CLEAR` resets both.
+= Example
+ON ERROR SKIP
+ERROR "Sample failure"
+PRINT MM.ERRNO <> 0
+PRINT MM.ERRMSG$
+ON ERROR CLEAR
+PRINT MM.ERRNO
+~ The first test is true. The last line prints zero.
+
+@ C TRACE, TRON, TROFF | TRACE ON; TRACE OFF; TRACE LIST [n]; TRON; TROFF | Trace source execution or list recent source locations.
+`TRON` and `TROFF` are the short forms of `TRACE ON` and `TRACE OFF`. When enabled, BASIC uses the source interpreter and prints line positions as program lines execute. `TRACE LIST n` displays up to n recent positions from the trace buffer, with a maximum of 127.
+= Example
+TRACE ON
+FOR i% = 1 TO 2
+  PRINT i%
+NEXT i%
+TRACE OFF
+TRON
+PRINT "trace this"
+TROFF
+TRACE LIST 3
+
+@@ file-manager-ref | Browsing with the file manager
+@ C FM | FM [left$ [, right$]] | Open two directory panes on the Foenix display.
+Use the command at the BASIC prompt, as the final statement on its line. Each optional path initializes one pane. FM keeps each pane's selection, path, filter and sort order for the BASIC session. See the [complete key map](#file-manager) and [copy, rename and delete walkthrough](#file-manager-usage).
+= At the BASIC prompt with these directories present
+FM "WORK", "BACKUP"
+~ Press Tab to switch panes. F4 edits the selected file. F1 in the editor saves a named file and returns here.
+
+@@ directories | Finding and navigating files
+@ C FILES | FILES [path$] | List the names in a directory.
+Omit the path for the current MCP directory. It prints names and does not change the working directory. Use `DIR$` when you need to filter the listing or consume the names in a program.
+= At the BASIC prompt
+FILES
+FILES "WORK"
+
+@ C CHDIR | CHDIR path$ | Set the current MCP directory.
+Relative paths are resolved from the current location. An absolute path starts at a mounted volume, for example `/hd/WORK` or `/sd0/WORK`. A successful change affects subsequent relative path operations. Use `CWD$` to save the original location before changing directories.
+= Example with an existing WORK directory
+original$ = CWD$
+CHDIR "WORK"
+PRINT CWD$
+CHDIR original$
+
+@ F CWD$ | CWD$ | Return the current directory path.
+Use the result directly with file and directory commands. The formatting, including the presence of a trailing slash, is supplied by MCP.
+= Example
+PRINT CWD$
+~ The path begins with the mounted volume, for example `/sd0/` or `/hd/`.
+
+@ F DIR$ | DIR$(pattern$, mode); DIR$() | Find matching entries and continue a search.
+Start with a pattern and mode `FILE`, `DIR` or `ALL`. A pattern may include a directory path. The wildcard `*` matches any number of characters, and `?` matches one. Call `DIR$()` to advance the search. The result is a name from the directory or an empty string at the end. A new patterned call replaces the prior search.
+= Example
+entry$ = DIR$("*.BAS", FILE)
+DO WHILE entry$ <> ""
+  PRINT entry$
+  entry$ = DIR$()
+LOOP
+
+@@ disk-changes | Creating, copying, renaming and removing files
+@ C COPY | COPY source$ TO destination$ | Copy file bytes to a destination file.
+Give two filenames, including any directories. Choose a fresh destination name to preserve an existing copy. If the target exists, BASIC writes a temporary file before replacing it. The BASIC command has no interactive overwrite prompt. The source stays available.
+= Example with DEMO.BAS present
+COPY "DEMO.BAS" TO "DEMOBAK.BAS"
+PRINT MM.INFO(FILESIZE "DEMOBAK.BAS")
+
+@ C NAME, RENAME | NAME old$ AS new$; RENAME old$ AS new$ | Change a FAT entry's name.
+Both spellings call the same MCP operation. Specify the old and new names on the mounted volume and use a free destination name. A rename does not copy file data.
+= Example with DEMOBAK.BAS present
+NAME "DEMOBAK.BAS" AS "SAVED.BAS"
+RENAME "SAVED.BAS" AS "DEMOBAK.BAS"
+
+@ C KILL | KILL file$ | Delete a disk file.
+Give a specific existing file, with a path where needed. Deletion is immediate. Close the file first. Use `RMDIR` for an empty directory.
+= Create and delete a scratch file
+OPEN "SCRATCH.TXT" FOR OUTPUT AS #1
+PRINT #1, "temporary"
+CLOSE #1
+KILL "SCRATCH.TXT"
+
+@ C MKDIR | MKDIR path$ | Ask MCP to create a directory.
+The parent must exist on a writable volume. The supplied K25 and A2560Me ROMs return a directory-creation error for this operation. The command is available for firmware with working directory creation.
+= On firmware that supports directory creation
+MKDIR "SCRATCH"
+
+@ C RMDIR | RMDIR path$ | Remove an empty directory.
+Use a specific directory path on writable media. Remove its contents first. This operation is nonrecursive.
+= With an empty scratch directory
+RMDIR "SCRATCH"
+
+@@ text-io | Console input and output
+@ C PRINT | PRINT [#n,] [expression [;|, ...]]; ? expression | Display text or write to an output number.
+Use a semicolon to join items or suppress the final newline. A comma advances to the next print column group. `PRINT` with no items writes a newline. With an open file or UART number, bytes go to that stream. Use `?` as the prompt shorthand.
+= Example
+PRINT "Count="; 3
+PRINT "left", "right"
+PRINT "a";
+PRINT "b"
+? 6 * 7
+~ The last two text writes appear as `ab` on one line. The shorthand prints 42.
+
+@ C INPUT | INPUT ["prompt" ,|;] variable [, ...]; INPUT #n, variable [, ...] | Read a line and split it into fields.
+The prompt is a quoted literal. A semicolon after it adds a question mark. On input, commas separate fields, and quotes keep commas inside a string field. BASIC converts numeric fields to the corresponding variable types. Use an open readable stream for the numbered form.
+= Interactive example
+INPUT "Name, quantity"; name$, count%
+PRINT name$; " "; count%
+~ Enter `Ada,3` at the prompt.
+= File form with an open readable file
+INPUT #1, name$, count%
+
+@ C LINE INPUT | LINE INPUT [prompt$ ,|;] variable$; LINE INPUT #n, variable$ | Read a complete line as text.
+Commas in the received line remain part of the string. The optional prompt is a string expression. BASIC discards the line ending. The destination must be a string large enough for the line. The numbered form reads from a disk file or UART.
+= Interactive example
+LINE INPUT "Enter a line: ", line$
+PRINT line$
+= File form with an open readable file
+LINE INPUT #1, line$
+
+@ F INKEY$ | INKEY$ | Poll the console for one character.
+An empty string means no console byte is ready. Poll in a loop when a program must keep working while waiting for input. Ctrl+C retains its usual console break behavior.
+= Interactive example
+DO
+  k$ = INKEY$
+  PAUSE 20
+LOOP UNTIL k$ <> ""
+PRINT k$
+~ Press a printable key to finish the loop.
+
+@ F KEYDOWN | KEYDOWN(slot) | Read keys held on the local keyboard.
+Select `OPTION KEYBOARD RAW` from a running program. Slots 1 through 6 return held key codes in scan-code order, or zero for empty slots. Slot 0 counts these keys. Use 7 for left Alt, Ctrl, Foenix, and Shift bits 1, 2, 4, 8 plus right Alt, right Ctrl, Menu, and right Shift bits 16, 32, 64, 128. Slot 8 reports Caps, Num, and Scroll Lock as bits 1, 2, and 4 after the keyboard sends a scan code. Letters use unshifted US key codes. Arrow codes are up 128, down 129, left 130, and right 131. Raw input uses the local keyboard. Switch to `OPTION KEYBOARD CONSOLE` for text input. Local Ctrl+C still breaks and returning to the prompt restores console input.
+= Wait for Space to be held
+OPTION KEYBOARD RAW
+DO
+  FOR k% = 1 TO KEYDOWN(0)
+    IF KEYDOWN(k%) = 32 THEN pressed% = 1
+  NEXT k%
+  PAUSE 15
+LOOP UNTIL pressed%
+OPTION KEYBOARD CONSOLE
+PRINT "Space was pressed"
+
+@ F POS | POS | Read the current one-based BASIC output column.
+The result tracks BASIC console output. Use it to choose a print position or to decide whether to start another line. It counts character columns, while `MM.HPOS` reports a hardware pixel offset.
+= Example
+PRINT "abc";
+column% = POS
+PRINT
+PRINT column%
+~ If the first print starts at column 1, the saved result is 4.
+
+@@ numbered-streams | Opening, positioning and closing streams
+@ C OPEN | OPEN file$ FOR mode AS #n; OPEN serial$ AS #n | Assign a disk file or UART to a BASIC number.
+Use `INPUT` for a file to read, `OUTPUT` to create or truncate, and `APPEND` to keep existing bytes and write at the end. BASIC file numbers are 1 through 10. The UART form takes a string such as `"COM2: baud=9600 parity=N data=8 stop=1"`. See the [board mapping and serial settings](#uart).
+= Example
+OPEN "READINGS.TXT" FOR OUTPUT AS #1
+PRINT #1, "north,12"
+CLOSE #1
+OPEN "READINGS.TXT" FOR INPUT AS #1
+LINE INPUT #1, line$
+PRINT line$
+CLOSE #1
+
+@ C CLOSE | CLOSE #n [, #n ...] | Release open BASIC files or UARTs.
+Closing a writable file flushes pending output and releases the number. Do this before opening another file with the same number.
+= Example
+OPEN "A.TXT" FOR OUTPUT AS #1
+OPEN "B.TXT" FOR OUTPUT AS #2
+CLOSE #1, #2
+
+@ C SEEK | SEEK #n, position | Move a disk file to a one-based byte position.
+Position 1 is the start. Use `LOC` to read the current position. Seeking does not read or write bytes by itself. Use it with disk files.
+= Example with READINGS.TXT from the OPEN entry
+OPEN "READINGS.TXT" FOR INPUT AS #1
+SEEK #1, 7
+PRINT INPUT$(2, #1)
+CLOSE #1
+~ The bytes at positions 7 and 8 print as `12`.
+
+@ F INPUT$ | INPUT$(count, #n) | Read up to count raw bytes.
+Count is 1 through 255. The result can contain zero bytes. Disk reads stop at EOF. For a UART or console number 0, the call takes currently available bytes. Check `LEN` to learn how many arrived.
+= Example with an open binary input file
+part$ = INPUT$(32, #1)
+PRINT LEN(part$)
+
+@ F EOF | EOF(#n) | Check whether a read can get another byte.
+For a disk input file, -1 means EOF and 0 means data remains. For a UART, -1 means its receive queue is empty now. Use this before line input or check the actual count from `INPUT$`.
+= Example with an open text input file
+DO WHILE EOF(#1) = 0
+  LINE INPUT #1, line$
+  PRINT line$
+LOOP
+
+@ F LOC | LOC(#n) | Return a file position or queued byte count.
+An open disk file returns its one-based next-byte position. A UART returns the number of buffered receive bytes. Number 0 queries pending console bytes. A nonempty serial queue does not imply a complete line has arrived.
+= Example with an open disk file
+SEEK #1, 4
+PRINT LOC(#1)
+= Example for the console
+PRINT LOC(0)
+
+@ F LOF | LOF(#n) | Return the length of an open disk file in bytes.
+For a writable file, BASIC flushes pending output before querying its length. Number 0 and UARTs return zero. For queued serial bytes, use `LOC` instead.
+= Example
+OPEN "SIZE.TXT" FOR OUTPUT AS #1
+PRINT #1, "ABC";
+PRINT LOF(#1)
+CLOSE #1
+~ Prints 3 because the semicolon suppresses the line ending.

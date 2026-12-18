@@ -1,0 +1,287 @@
+@@ entry | Entering and listing source
+@ C APPEND | APPEND line$ | Add one source line at the prompt.
+Pass a string containing a complete BASIC source line. BASIC tokenizes it and adds it to the end of the current program. Use separate calls for separate lines. Any quote characters needed in the source must be included in the string.
+= At the BASIC prompt
+APPEND "PRINT 6 * 7"
+LIST
+~ The appended line appears at the bottom of the listing.
+
+@ C AUTOSAVE | AUTOSAVE [C] | Capture pasted source at the prompt.
+Enter the command on a line of its own, then paste source as console input. Ctrl+Z finishes the capture and replaces the program in memory. Ctrl+C abandons the capture and keeps the prior program. With `C`, repeated spaces and apostrophe comments outside quotes are removed and blank lines are omitted. Save the captured program with `SAVE` when you want a disk copy.
+= Start at the BASIC prompt
+AUTOSAVE
+~ Paste `PRINT 6 * 7`, press Ctrl+Z, then enter `RUN` to print 42. Use `AUTOSAVE C` to try the compacting mode.
+
+@ C EDIT | EDIT [file$] | Edit the in-memory program or a named file.
+Run this at the BASIC prompt. With no filename, F1 applies the edit to program memory. With a filename, F1 saves to that file and makes a BASIC file current. F2 also runs BASIC source. An absent extension defaults to `.bas`. The Foenix display hosts the [editor and its keys](#editor).
+= At the BASIC prompt
+EDIT "DEMO.BAS"
+~ Enter `PRINT "Hello"` and press F1 to save `DEMO.BAS`. Use `RUN` at the prompt to run it.
+
+@ C LIST | LIST [ALL]; LIST TYPE [name] | List source or inspect declared record layouts.
+`LIST` shows the tokenized program as BASIC source using the current `OPTION CASE` setting. `LIST ALL` suppresses page stops. `LIST TYPE` shows defined type names. Add a type name to show its fields and size. Record declarations must be valid for the type listing.
+= At the BASIC prompt
+LIST
+LIST ALL
+= After loading a program with a type named Point
+LIST TYPE
+LIST TYPE Point
+
+@ C REM | REM text; ' text | Document source without executing it.
+Place `REM` at the start of a statement. An apostrophe can start a comment by itself or follow an executable statement. Text following a comment marker is ignored through the end of the source line. Apostrophes inside quoted strings belong to the string.
+= Example
+REM Convert seconds to milliseconds
+PRINT 3 * 1000 ' Prints 3000
+
+@@ program-files | Saving and loading programs
+@ C SAVE | SAVE file$ | Write the current program to a text file.
+Use a path on a writable MCP volume. A name without an extension receives `.bas`. The listing reflects `OPTION CASE` and uses CRLF line endings. A successful save replaces an existing file of the same name. Use a new name when you want to keep both copies.
+= At the BASIC prompt
+SAVE "DEMO.BAS"
+
+@ C LOAD | LOAD file$ [, R] | Load source, optionally running it immediately.
+Run this from the BASIC prompt. BASIC adds `.bas` if the filename has no extension. A successful load replaces the current program and clears its runtime state. Failure while reading or tokenizing the file preserves the previous program. Adding `, R` starts the loaded program.
+= At the BASIC prompt
+LOAD "DEMO.BAS"
+LIST
+LOAD "DEMO.BAS", R
+
+@ X INCLUDE | #INCLUDE "path" | Read BASIC source from another file.
+On disk, put the directive on its own line. A relative path is resolved from the file containing the directive. Write the full filename, including the extension. The loader can open eight files at once, including the main file. An unreadable include or excessive nesting leaves the previously loaded program available. Listings and saves contain the expanded source.
+= Main BASIC file
+#INCLUDE "lib/messages.inc"
+Greet
+= Contents of lib/messages.inc
+SUB Greet
+  PRINT "Hello"
+END SUB
+
+@ C NEW | NEW | Clear the current program and runtime.
+Use it before starting another in-memory program. Save work first if you want to keep it. Existing BASIC files on disk remain available for `LOAD`.
+= At the BASIC prompt
+SAVE "DEMO.BAS"
+NEW
+LIST
+~ The final listing is empty. `LOAD "DEMO.BAS"` brings back the saved copy.
+
+@@ execute | Running, stopping and chaining
+@ C RUN | RUN [file$] | Start the current program or load and start a file.
+Execution starts at the first statement. BASIC clears variables, open BASIC files, timers and other state from the prior run. `RUN file$` loads a new source file first. Both forms keep the current `MM.CMDLINE$` string.
+= At the BASIC prompt
+RUN
+RUN "DEMO.BAS"
+
+@ C END | END | Stop execution and return to the prompt.
+Use `END` to stop ordinary execution before subroutine or data sections. It leaves the current source and variables available at the prompt. A saved resume location can be used with `CONTINUE`.
+= Example
+PRINT "finished"
+END
+PRINT "after END"
+~ A normal run prints only `finished`.
+
+@ C CONTINUE | CONTINUE; CONTINUE FOR; CONTINUE DO | Resume a stopped program or jump to a loop test.
+At the prompt, bare `CONTINUE` resumes at the saved statement when one is available. Changing the program or starting a fresh run invalidates the old resume location. In a loop, `CONTINUE FOR` goes to `NEXT`, and `CONTINUE DO` goes to the end test of the current `DO` or `WHILE` loop. The loop still updates or tests as usual.
+= At the prompt after running the END example
+CONTINUE
+~ Prints `after END`.
+= Loop forms
+FOR i% = 1 TO 3
+  IF i% = 2 THEN CONTINUE FOR
+  PRINT i%
+NEXT i%
+k% = 0
+DO WHILE k% < 3
+  k% = k% + 1
+  IF k% = 2 THEN CONTINUE DO
+  PRINT k%
+LOOP
+~ Each loop prints 1 and 3.
+
+@ C CHAIN | CHAIN file$ [, arguments$] | Start another BASIC program with current globals.
+Use this at the prompt or at the program's top level. Global variables, arrays and constants carry over. A destination must declare any record types used by retained records with matching names and field layouts. BASIC closes files and UARTs, clears locals and routine static storage, and cancels timer handlers. The destination starts at its first statement and receives the optional argument in `MM.CMDLINE$`. An omitted argument supplies an empty string. See the [complete handoff example](#chain).
+= Save as FIRST.BAS
+count% = 7
+CHAIN "SECOND.BAS", "weekly"
+= Save as SECOND.BAS
+PRINT count%; " "; MM.CMDLINE$
+~ `RUN "FIRST.BAS"` prints 7 and `weekly`.
+
+@ F MM.CMDLINE$ | MM.CMDLINE$ | Read launch arguments or the string passed by CHAIN.
+At startup, MCP passes arguments to the PGZ. BASIC joins the tokens with single spaces, including the source filename when one was passed. `CHAIN` supplies its optional argument string directly. BASIC strings hold at most 255 bytes. `RUN` and `LOAD` leave the string as it is.
+= Example
+PRINT "["; MM.CMDLINE$; "]"
+~ In SECOND.BAS above, this would print `[weekly]`. See [launching a program with arguments](#launch-arguments).
+
+@ C QUIT | QUIT | Close BASIC and return to the MCP shell.
+Use at the prompt or in a program. Open BASIC files close and the console font is restored. Save any source you want to use later before exiting.
+= At the BASIC prompt
+QUIT
+~ The Foenix/MCP prompt appears.
+
+@@ declarations | Variables and declarations
+@ C LET | [LET] variable = expression | Store a value in a variable, element or field.
+Evaluate the right side and assign it to the destination's type. `LET` is optional. Under `OPTION EXPLICIT`, declare the destination first. To assign whole arrays, write empty parentheses on both sides and use compatible types and element counts.
+= Example
+DIM total%
+LET total% = 12
+total% = total% + 8
+PRINT total%
+~ Prints 20.
+
+@ C DIM | DIM [type] name[(bounds)] [LENGTH n] [AS type] [= value] [, ...] | Declare scalars, arrays and records.
+The type may use a suffix such as `%`, `!` or `$`, or a type clause such as `AS INTEGER`. Put `AS type` before the optional initializer. An array bound is the highest valid subscript in that dimension. A string's `LENGTH` limits its byte capacity. For an array initializer, give a parenthesized list in storage order.
+= Example
+DIM count AS INTEGER = 7
+DIM grades%(2) = (90, 82, 95)
+DIM label$ LENGTH 12 = "north"
+PRINT count; " "; grades%(1); " "; label$
+~ With the default `OPTION BASE 0`, prints 7, 82, and `north`.
+
+@ C CONST | CONST name = expression [, ...] | Bind a name to a read-only value.
+The assigned type comes from the expression. A constant declared inside a routine is local to that call. Use separate constant names where a value should be shared across statements without accidental assignment.
+= Example
+CONST width% = 8, height% = 16
+PRINT width% * height%
+~ Prints 128.
+
+@ C LOCAL | LOCAL [type] name [AS type] [= value] [, ...] | Declare storage for one routine call.
+Use inside a `SUB` or `FUNCTION`. Local values can shadow globals and their storage is released when the call returns.
+= Example
+n% = 8
+showLocal
+PRINT n%
+END
+SUB showLocal
+  LOCAL n% = 3
+  PRINT n%
+END SUB
+~ Prints 3, then 8.
+
+@ C STATIC | STATIC [type] name [AS type] [= value] [, ...] | Keep a routine variable across calls.
+Use inside a `SUB` or `FUNCTION` for counters or state. The initializer applies when storage is first created. A new `RUN` or `CHAIN` discards the old static state.
+= Example
+showCount
+showCount
+END
+SUB showCount
+  STATIC calls% = 0
+  INC calls%
+  PRINT calls%
+END SUB
+~ Prints 1, then 2.
+
+@ C ERASE | ERASE name [, ...] | Remove named variables and free their storage.
+Give bare variable or array names, with an optional type suffix and without subscripts. The name can be declared again afterward. BASIC rejects erasing active references.
+= Example
+DIM readings%(30)
+ERASE readings%
+DIM readings%(5)
+PRINT BOUND(readings%())
+~ Prints 5.
+
+@ C CLEAR | CLEAR | Clear variables while keeping the source.
+Use this to discard program variables and reset the array base to zero. It is useful when experimenting at the prompt. For a fresh run with full runtime reset, use `RUN`.
+= At the BASIC prompt in a fresh session
+DIM total% = 20
+CLEAR
+DIM total%
+PRINT total%
+~ The redeclared variable prints 0.
+
+@ C INC | INC variable [, value] | Increment a number or append to a string.
+Omit the value to add one to a number. A numeric increment may be negative. A string destination requires an explicit string to append. An array element is a valid destination. String capacity and integer overflow are checked.
+= Example
+n% = 5
+INC n%
+INC n%, -2
+label$ = "A"
+INC label$, "-02"
+PRINT n%; " "; label$
+~ Prints 4 and `A-02`.
+
+@ C OPTION | OPTION BASE n; OPTION EXPLICIT; OPTION DEFAULT type; OPTION CASE style; OPTION TAB n; OPTION KEYBOARD RAW or CONSOLE | Control declarations, listing case and editor tabs.
+`BASE` takes 0 or 1. Set it before dimensioning arrays. `EXPLICIT` requires declarations. `DEFAULT` takes `INTEGER`, `FLOAT`, `STRING` or `NONE` for unsuffixed names. `CASE` takes `LOWER`, `UPPER` or `TITLE` for listed keywords. `TAB` takes 2, 4 or 8 for editor and input tab stops.
+See [KEYDOWN](#fn-keydown) for local keyboard modes.
+= Example
+OPTION BASE 1
+OPTION EXPLICIT
+OPTION DEFAULT INTEGER
+DIM score(2)
+score(1) = 10
+PRINT score(1)
+= At the BASIC prompt
+OPTION CASE UPPER
+OPTION TAB 4
+LIST
+
+@@ array-tools | Array bounds, resizing and sorting
+@ F BOUND | BOUND(array() [, dimension]) | Return an upper bound or the array base.
+Pass a whole array using empty parentheses. Dimension numbers start at 1, and the default is the first dimension. Use dimension 0 to read `OPTION BASE`. The result is an upper subscript, so subtract the base and add one for a count.
+= Example
+OPTION BASE 1
+DIM board%(4, 6)
+PRINT BOUND(board%(), 0)
+PRINT BOUND(board%(), 1); BOUND(board%(), 2)
+~ Prints 1, then the upper bounds 4 and 6.
+
+@ C REDIM | REDIM [PRESERVE] name(bounds) [, ...] | Resize one or more declared arrays.
+Without `PRESERVE`, create a cleared shape. With `PRESERVE`, change only the last dimension and keep the elements that fit. Newly added elements take their default values. Some storage cannot be resized while a routine is using it by reference. A rejected resize keeps the old array.
+= Example
+DIM reading%(2) = (10, 20, 30)
+REDIM PRESERVE reading%(4)
+PRINT reading%(2); reading%(4)
+REDIM reading%(1)
+PRINT reading%(0)
+~ The preserved array prints 30 and 0. The cleared array prints 0.
+
+@ C SORT | SORT array() [, order%() [, flags [, start [, count]]]] | Sort a one-dimensional array stably in place.
+Sorts integer, float or string arrays. Supply an integer index array of the same size to capture original subscripts. Flag 1 selects descending order, flag 2 ignores case when comparing strings, and flag 4 places empty strings last. Add the flags to combine them. Use consecutive commas to skip an optional argument before one you supply. The optional start subscript follows `OPTION BASE`. Omit count to sort through the end.
+= Example
+DIM reading%(2) = (30, 10, 20)
+DIM original%(2)
+SORT reading%(), original%()
+PRINT reading%(0); original%(0)
+~ Prints 10 and its original subscript 1.
+
+@@ records-ref | Record definitions and fields
+@ C TYPE, END TYPE | TYPE name; END TYPE | Define a reusable record layout.
+Write one member declaration per line inside the block. Declare an instance with `DIM variable AS name` and access a member with a period. Records may contain arrays and previously defined record types. Same-type assignment copies the record value.
+= Example
+TYPE Point
+  x AS INTEGER
+  y AS INTEGER
+END TYPE
+DIM p AS Point
+p.x = 3
+p.y = 4
+PRINT p.x + p.y
+~ Prints 7. The [record examples](#record-arrays) show nesting and routine arguments.
+
+@@ literal-data | Literal data in programs
+@ C DATA | DATA literal [, ...] | Supply values for READ.
+Write literal numbers or strings in source order. Quote text with commas or spaces you need to keep. The statements are skipped during ordinary execution and provide values when a `READ` runs.
+= Example
+DATA "north, upper", 12
+READ name$, count%
+PRINT name$; " "; count%
+
+@ C READ | READ variable [, ...] | Assign the next literal values to variables.
+The data cursor advances for each destination. The variable's type determines how BASIC interprets the field. An attempt to read beyond the available data raises an error. Call `RESTORE` to reposition the cursor.
+= Example
+DATA 3, 4
+READ a%, b%
+PRINT a% * b%
+~ Prints 12.
+
+@ C RESTORE | RESTORE [target] | Reset the data cursor.
+Omit the target to return to the first `DATA` item. With a line number or label, the next `READ` starts looking for `DATA` from that location.
+= Example
+READ name$
+RESTORE southern
+READ second$
+PRINT name$; " "; second$
+END
+DATA "north"
+southern:
+DATA "south"
+~ Prints `north south`.

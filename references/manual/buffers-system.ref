@@ -1,0 +1,378 @@
+@@ binary | Binary numbers and checksums
+@ F BIN2STR$ | BIN2STR$(type, value [, BIG]) | Encode a numeric value as a byte string.
+Use an unquoted type such as `UINT16` or `SINGLE`. Integer file fields can be 8, 16, 32 or 64 bits. Signed fields sign-extend the BASIC integer. Unsigned fields use its 32-bit pattern as a nonnegative value. `SINGLE` encodes a four-byte IEEE 754 float. Integer arguments to `SINGLE` round to binary32. The default byte order is little-endian. Add `BIG` for big-endian byte order.
+= Example
+packet$ = BIN2STR$(UINT16, &HABCD, BIG)
+PRINT LEN(packet$)
+PRINT HEX$(ASC(packet$), 2)
+~ Prints 2 and `AB`.
+
+= Store and read a four-byte real
+bytes$ = BIN2STR$(SINGLE, 1.5)
+PRINT LEN(bytes$); STR2BIN(SINGLE, bytes$)
+~ Prints 4 and 1.5.
+
+@ F STR2BIN | STR2BIN(type, bytes$ [, BIG]) | Decode bytes with a specified numeric type.
+The input string length must equal the width of the requested type. Use the same byte order as the encoder. Signed integer fields must fit the BASIC integer range. Unsigned fields may contain any 32-bit pattern. Wider values raise an overflow error. `SINGLE` returns a 32-bit BASIC float.
+= Example
+packet$ = CHR$(&HAB) + CHR$(&HCD)
+PRINT HEX$(STR2BIN(UINT16, packet$, BIG), 4)
+~ Prints `ABCD`.
+
+@ F OWCRC8, OWCRC16 | OWCRC8(count, byte [, ...]); OWCRC16(count, value [, ...]) | Compute OneWire CRCs in software.
+Supply one value per byte and set the count to match. A call accepts up to 49 values. `OWCRC8` accepts 0 through 255. `OWCRC16` accepts 0 through 65535 and uses the low byte of each supplied value. Both calculations start at zero and return the raw checksum.
+= Example
+PRINT HEX$(OWCRC8(3, 65, 66, 67), 2)
+PRINT HEX$(OWCRC16(3, 65, 66, 67), 4)
+~ The checksums for the bytes of `ABC` are `34` and `4521`.
+
+@@ long-buffer | Long string storage and copying
+@ C LONGSTRING | LONGSTRING operation buffer%(), ... | Work with a byte buffer backed by an integer array.
+Use a one-dimensional integer array with at least two elements. The first element stores the current byte length and each remaining element supplies four bytes of capacity. Pass arrays with empty parentheses. Byte indexes for `SETBYTE` and `LGETBYTE` follow `OPTION BASE`; slice and search positions start at 1.
+= Example
+DIM packet%(32)
+LONGSTRING APPEND packet%(), "ABC"
+PRINT LLEN(packet%())
+~ With the default base, this allocates 128 payload bytes and prints a current length of 3.
+
+@ X LONGSTRING CLEAR, LONGSTRING RESIZE | LONGSTRING CLEAR buf%(); LONGSTRING RESIZE buf%(), bytes | Set the logical length of a buffer.
+`CLEAR` sets the length to zero. `RESIZE` changes the length within allocated capacity and leaves the stored bytes as they were. Initialize newly exposed bytes yourself when their contents matter.
+= Example
+DIM buffer%(16)
+LONGSTRING APPEND buffer%(), "sample"
+LONGSTRING CLEAR buffer%()
+PRINT LLEN(buffer%())
+LONGSTRING RESIZE buffer%(), 4
+PRINT LLEN(buffer%())
+~ Prints 0 and 4.
+
+@ X LONGSTRING LOAD, LONGSTRING APPEND | LONGSTRING LOAD buf%(), count, text$; LONGSTRING APPEND buf%(), text$ | Load or append an ordinary string.
+`LOAD` replaces the payload with at most count bytes from the string. `APPEND` adds the full string at the end. These operations check capacity before writing.
+= Example
+DIM buffer%(16)
+LONGSTRING LOAD buffer%(), 3, "north"
+LONGSTRING APPEND buffer%(), "th"
+PRINT LGETSTR$(buffer%(), 1, 5)
+~ Prints `north`.
+
+@ X LONGSTRING COPY, LONGSTRING CONCAT | LONGSTRING COPY dst%(), src%(); LONGSTRING CONCAT dst%(), src%() | Replace or extend a buffer from another.
+Use `COPY` to replace the destination payload and `CONCAT` to append to it. Put the destination first in either case. The destination must have room for the full result.
+= Example
+DIM a%(16), b%(16)
+LONGSTRING LOAD a%(), 3, "abc"
+LONGSTRING COPY b%(), a%()
+LONGSTRING CONCAT b%(), a%()
+PRINT LGETSTR$(b%(), 1, 6)
+~ Prints `abcabc`.
+
+@@ long-slices | Long string slices and editing
+@ X LONGSTRING LEFT, LONGSTRING RIGHT, LONGSTRING MID | LONGSTRING LEFT dst%(), src%(), count; LONGSTRING RIGHT dst%(), src%(), count; LONGSTRING MID dst%(), src%(), start [, count] | Copy a span into a destination buffer.
+Use the first or last count bytes with `LEFT` or `RIGHT`. `MID` starts at a one-based position and defaults to the remaining length. If fewer bytes are available, it takes what is present.
+= Example
+DIM a%(16), b%(16)
+LONGSTRING LOAD a%(), 5, "north"
+LONGSTRING LEFT b%(), a%(), 3
+PRINT LGETSTR$(b%(), 1, 5)
+LONGSTRING RIGHT b%(), a%(), 2
+PRINT LGETSTR$(b%(), 1, 5)
+LONGSTRING MID b%(), a%(), 2, 3
+PRINT LGETSTR$(b%(), 1, 5)
+~ Prints `nor`, `th` and `ort`.
+
+@ X LONGSTRING TRIM, LONGSTRING REPLACE | LONGSTRING TRIM buf%(), count; LONGSTRING REPLACE buf%(), text$, start | Remove leading bytes or overwrite existing bytes.
+`TRIM` removes from 1 byte through the whole current payload. `REPLACE` overwrites from a one-based position and keeps the length the same. The entire replacement must fit inside the existing payload. Use `LMID` when you need to change its length.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 6, "Xnorth"
+LONGSTRING TRIM b%(), 1
+LONGSTRING REPLACE b%(), "N", 1
+PRINT LGETSTR$(b%(), 1, 5)
+~ Prints `North`.
+
+@ C LMID | LMID(buf%(), start [, count]) = text$ | Replace a span and adjust the buffer length.
+Start is one-based. Count is the number of bytes to replace and defaults to the replacement text's length. A zero count inserts without removing bytes. An empty replacement removes the specified span. The final byte count must fit the buffer.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 7, "AB-1234"
+LMID(b%(), 4, 4) = "9"
+LMID(b%(), 3, 0) = "C"
+PRINT LGETSTR$(b%(), 1, 20)
+~ Prints `ABC-9`.
+
+@ X LONGSTRING SETBYTE, LONGSTRING LCASE, LONGSTRING UCASE | LONGSTRING SETBYTE buf%(), index, byte; LONGSTRING LCASE buf%(); LONGSTRING UCASE buf%() | Store one byte or convert payload case.
+`SETBYTE` accepts a value from 0 through 255 and can write anywhere in capacity without extending the reported length. The first payload index follows `OPTION BASE`. The case commands convert ASCII letters in place within the active payload.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 3, "AbC"
+LONGSTRING LCASE b%()
+LONGSTRING SETBYTE b%(), 0, ASC("x")
+PRINT LGETSTR$(b%(), 1, 3)
+LONGSTRING UCASE b%()
+PRINT LGETSTR$(b%(), 1, 3)
+~ With base 0, prints `xbc` and `XBC`.
+
+@@ long-functions | Reading and searching long strings
+@ F LLEN | LLEN(buf%()) | Return the current payload size.
+The number counts data bytes only. It can be smaller than the array's capacity. Use it after an input or resize operation.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 4, "data"
+PRINT LLEN(b%())
+~ Prints 4.
+
+@ F LGETBYTE | LGETBYTE(buf%(), index) | Return a single byte from a long string.
+Indexing follows `OPTION BASE`. The result is 0 through 255. This can inspect a byte anywhere within capacity, so use `LLEN` when you only want bytes from the active payload.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 3, "ABC"
+PRINT LGETBYTE(b%(), 0)
+~ With base 0, prints 65.
+
+@ F LGETSTR$ | LGETSTR$(buf%(), start, count) | Extract payload as a normal string.
+Start is one-based. Count is 1 through 255. The result stops at the end of the payload. Use it to pass a short slice to regular string functions.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 5, "north"
+PRINT LGETSTR$(b%(), 2, 3)
+~ Prints `ort`.
+
+@ F LCOMPARE | LCOMPARE(left%(), right%()) | Compare two byte buffers.
+The first unequal byte determines the order. If the shorter payload matches the start of the longer one, the shorter sorts first. The result is -1 for smaller, 0 for equal, or 1 for larger.
+= Example
+DIM a%(16), b%(16)
+LONGSTRING LOAD a%(), 1, "A"
+LONGSTRING LOAD b%(), 2, "AB"
+PRINT LCOMPARE(a%(), b%())
+~ Prints -1.
+
+@ F LINSTR | LINSTR(buf%(), needle$ [, start]) | Find a short sequence of bytes.
+The search is literal and case-sensitive. An omitted start means 1. Results are one-based, with zero for no match, an empty needle or an out-of-range starting position.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 7, "red,red"
+PRINT LINSTR(b%(), "red", 2)
+~ Prints 5.
+
+@@ long-transfer | Buffer I/O and encoding
+@ X LONGSTRING BASE64 ENCODE, LONGSTRING BASE64 DECODE | LONGSTRING BASE64 ENCODE src%(), dst%(); LONGSTRING BASE64 DECODE src%(), dst%() | Convert between padded Base64 and binary.
+Give the source first. The encoded length is four bytes for every three input bytes, rounded up to the next group. Invalid input or insufficient capacity raises an error. Decoding expects standard padded Base64 without embedded whitespace. Source and destination may be the same array when it has enough capacity.
+= Example
+DIM a%(16), b%(16)
+LONGSTRING LOAD a%(), 2, "Hi"
+LONGSTRING BASE64 ENCODE a%(), b%()
+PRINT LGETSTR$(b%(), 1, 20)
+LONGSTRING BASE64 DECODE b%(), a%()
+PRINT LGETSTR$(a%(), 1, 20)
+~ Prints `SGk=` and `Hi`.
+
+@ X LONGSTRING PRINT | LONGSTRING PRINT [#n,] buf%() [;] | Write the buffer's active bytes.
+With no number, output goes to the console. A number sends bytes to an open disk file or UART. A trailing semicolon suppresses CRLF and is useful for binary transfers.
+= Example
+DIM b%(16)
+LONGSTRING LOAD b%(), 3, "ABC"
+OPEN "BYTES.BIN" FOR OUTPUT AS #1
+LONGSTRING PRINT #1, b%();
+CLOSE #1
+~ The file contains only the three payload bytes.
+
+@ F LINPUT | LINPUT(buf%(), #n, count) | Read bytes directly into a long string.
+The count may exceed 255, but it must fit in the buffer's capacity. The read replaces the active payload and returns the actual byte count. Disk reads stop at EOF. UART and console reads take currently available bytes. A zero-byte result leaves a payload length of zero.
+= Example with BYTES.BIN from the preceding entry
+DIM b%(128)
+OPEN "BYTES.BIN" FOR INPUT AS #1
+n% = LINPUT(b%(), #1, 512)
+CLOSE #1
+PRINT n%
+PRINT LGETSTR$(b%(), 1, 3)
+~ Prints 3 and `ABC`. See [disk and UART transfer examples](#longstring-io) for larger transfers.
+
+@@ console-display | Console position, colour and display size
+@ C CLS | CLS [background] | Clear the console or graphics drawing page.
+Use a palette index from 0 through 15 to set the new background. Omit it to use the current background. The foreground colour is preserved. The firmware's status header remains visible. In a graphics mode the argument is an RGB colour and defaults to zero. It clears the current drawing target. See [display modes](#graphics).
+= Example
+CLS 1
+PRINT "New screen"
+
+@ C COLOR, COLOUR | COLOR foreground [, background]; COLOUR foreground [, background] | Set console palette indexes.
+Both spellings take indexes from 0 through 15. With no background argument, the existing background is kept. The values apply to subsequent output. Use `CLS` to fill the console with the current background.
+= Both spellings
+COLOR 15, 0
+PRINT "bright foreground"
+COLOUR 7
+PRINT "another foreground"
+
+@ C CURSOR | CURSOR column, row | Move within the text console.
+Column and row are zero-based character cells. Out-of-range coordinates leave the cursor alone. Console columns are different from the pixel offsets reported by `MM.HPOS` and `MM.VPOS`.
+= Example
+CLS
+CURSOR 4, 2
+PRINT "Status"
+
+@ F MM.HRES, MM.VRES, MM.HPOS, MM.VPOS | MM.HRES; MM.VRES; MM.HPOS; MM.VPOS | Read display dimensions and cursor position in pixels.
+In text mode the resolution values are the display width and height. In a graphics mode they describe the current drawing target. The position values are zero-based pixel offsets of the console cursor. Divide by the corresponding glyph dimension to obtain a character-cell offset.
+= Example
+CURSOR 2, 1
+x% = MM.HPOS : y% = MM.VPOS
+PRINT MM.HRES; " x "; MM.VRES
+PRINT x%; y%
+~ The saved position is typically 16 and 16 on the MCP 8×16 grid.
+
+@ F MM.FONTWIDTH, MM.FONTHEIGHT | MM.FONTWIDTH; MM.FONTHEIGHT | Read the console glyph width and height.
+These values describe a single character cell in pixels. MCP block text on these boards uses 8 pixels across by 16 pixels high.
+= Example
+PRINT MM.FONTWIDTH; " x "; MM.FONTHEIGHT
+~ Prints `8 x 16`, with BASIC’s usual spacing around numbers.
+
+@ F RGB | RGB(red, green, blue); RGB(name) | Pack a 24-bit colour value.
+Component values range from 0 through 255. Named values include `BLACK`, `BLUE`, `GREEN`, `CYAN`, `RED`, `MAGENTA`, `YELLOW`, `BROWN`, `GRAY` and `WHITE`. Console colour commands take palette indexes, which are a different representation.
+= Example
+PRINT HEX$(RGB(255, 128, 0), 6)
+PRINT HEX$(RGB(GREEN), 6)
+~ Prints `FF8000` and `00FF00`.
+
+@@ fonts | Embedded console fonts
+@ C DEFINEFONT, END DEFINEFONT | DEFINEFONT #n; END DEFINEFONT | Define a range of 8×16 glyphs in source.
+Choose a font number from 2 through 16. The first hexadecimal word gives width, height, first character and count in that order from the low byte. Supply 16 row bytes for each character, with the earliest row in the low byte of each data word. Use separate lines for both delimiters.
+= Example program
+FONT #2
+PRINT "A"
+PAUSE 1000
+FONT #1
+END
+
+DEFINEFONT #2
+  01411008
+  FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF
+END DEFINEFONT
+~ Character 65 appears as a solid 8×16 block until the font is restored.
+
+@ C FONT | FONT #n [, 1] | Select a firmware or embedded text font.
+A custom `FONT` selects a definition in the current program and replaces its declared glyph range. MCP block text uses scale 1. `FONT #1` restores the built-in font, clearing the screen when a custom font was active.
+= Inside a program that defines font 2
+FONT #2, 1
+PRINT "A"
+= Restore the firmware font at the prompt
+FONT #1
+
+@@ rtc | Hardware clock and calendar values
+@ C DATE$ | DATE$ = text$ | Set the RTC date.
+Use day-month-year with consistent hyphens or slashes. Two-digit years are interpreted as 2000 through 2099. The setter accepts years 2000 through 2999 and checks the calendar date.
+= Set the system date deliberately
+DATE$ = "07-12-2026"
+PRINT DATE$
+
+@ F DATE$ | DATE$ | Read the RTC date.
+The result is a string in day-month-year order with a four-digit year. Use `EPOCH` and `DATETIME$` for calendar arithmetic rather than treating the string as a number.
+= Example
+PRINT "Date "; DATE$
+
+@ C TIME$ | TIME$ = text$ | Set the RTC time.
+Use a 24-hour hour, hour and minute, or hour, minute and second. Omitted minutes and seconds become zero. This changes the RTC rather than the elapsed `TIMER`.
+= Set the system time deliberately
+TIME$ = "14:30:00"
+PRINT TIME$
+
+@ F TIME$ | TIME$ | Read the RTC time.
+The result is a 24-hour string formatted as `HH:MM:SS`.
+= Example
+PRINT "Time "; TIME$
+
+@ F EPOCH | EPOCH(datetime$); EPOCH(NOW) | Convert a date and time to Unix seconds.
+Text accepts day-month-year or four-digit year-month-day, with consistent hyphens or slashes. Add a space and 24-hour time with seconds. Two-digit years use the 2000s. `NOW` uses the RTC. Results use signed 32-bit Unix seconds, from 13 December 1901 20:45:52 through 19 January 2038 03:14:07. Dates outside this range raise an error.
+= Example
+PRINT EPOCH("1970-01-02 00:00:00")
+~ Prints 86400.
+
+@ F DATETIME$ | DATETIME$(seconds); DATETIME$(NOW) | Format Unix seconds as a date and time.
+Signed Unix seconds are relative to 1970-01-01. The formatted result is `DD-MM-YYYY HH:MM:SS`. The numeric range follows `EPOCH`. `NOW` reads the RTC directly.
+= Example
+PRINT DATETIME$(86400)
+~ Prints `02-01-1970 00:00:00`.
+
+@ F DAY$ | DAY$(date$); DAY$(NOW) | Return the English weekday name.
+The date syntax follows the date portion of `EPOCH`. Omit the time when supplying text. `NOW` uses the RTC date.
+= Example
+PRINT DAY$("1970-01-01")
+~ Prints `Thursday`.
+
+@@ timing | Elapsed time and periodic interrupts
+@ C TIMER | TIMER = milliseconds | Set the elapsed timer reading.
+The assigned value accepts signed 32-bit milliseconds. BASIC changes the timer offset while the underlying MCP clock keeps advancing. Use zero before measuring an interval.
+= Example
+TIMER = 0
+PAUSE 250
+PRINT TIMER
+~ Prints a value close to 250 ms.
+
+@ F TIMER | TIMER | Read the elapsed timer in milliseconds.
+The reading follows MCP's nominal 60 Hz ticks, so it advances in steps of roughly 17 ms. It includes the assigned offset and wraps from the positive end of the signed 32-bit range to the negative end.
+= Example
+started% = TIMER
+PAUSE 100
+PRINT TIMER - started%
+~ Prints an elapsed interval of roughly 100 ms.
+
+@ C PAUSE | PAUSE milliseconds | Wait for a nonnegative interval.
+The limit is 2,147,483,647 ms. MCP rounds the requested delay up to its tick interval. A standalone `PAUSE` in a running program can dispatch periodic BASIC handlers during the wait. Ctrl+C interrupts the wait.
+= Example
+PRINT "start"
+PAUSE 500
+PRINT "half a second later"
+
+@ C SETTICK, IRETURN | SETTICK period, target [, slot]; IRETURN | Schedule a periodic BASIC call and return from it.
+Slots are 1 through 4, with 1 as the default. The period is in milliseconds and is rounded up to a tick. A label or line-number handler ends with `IRETURN`. A parameterless `SUB` can finish at `END SUB`. Use `SETTICK 0, 0 [, slot]` to disable a slot. Handlers do not interrupt one another and missed periods can be skipped.
+= Example
+DIM ticks%
+SETTICK 100, pulse, 2
+PAUSE 350
+SETTICK 0, 0, 2
+PRINT ticks%
+END
+pulse:
+INC ticks%
+IRETURN
+~ Typically prints 3. The exact count follows emulator or hardware tick timing.
+
+@@ system-info | Interpreter identification and resource queries
+@ F MM.DEVICE$, MM.VER | MM.DEVICE$; MM.VER | Identify the MCP build and interpreter version.
+The device string is `mcp-gen1` or `mcp-gen2`. The numeric version combines major, minor and patch values, so `5.05.05` is represented as `5.0505`. The document's version is independent of the interpreter version.
+= Example
+PRINT MM.DEVICE$
+PRINT MM.VER
+
+@ F MM.INFO, MM.INFO$ | MM.INFO(query); MM.INFO$(query) | Query system and filesystem metadata.
+Both spellings return the type selected by the query. `DEVICE`, `DIRECTORY`, and `ERRMSG` return strings. `VERSION`, `ERRNO`, `HRES`, `VRES`, `HPOS`, `VPOS`, `FONTWIDTH`, and `FONTHEIGHT` return numbers. `DIRECTORY` includes a trailing slash. See [playback status](#form-mm-info-sound) for `SOUND` and `TRACK`. `MAX PAGES` returns the highest numbered graphics page. `GRAPHICS DMA` returns 1 when the rectangle accelerator passed its probe. `SPRITE OVERFLOW` returns the game engine sprite scanline status. Use `EXISTS FILE path$` or `EXISTS DIR path$` for a 1/0 result. `FILESIZE path$` returns bytes, -1 for a missing file, or -2 for a directory. Files above the signed 32-bit size limit raise an error.
+= Example
+PRINT MM.INFO$(DEVICE)
+PRINT MM.INFO(DIRECTORY)
+IF MM.INFO(EXISTS FILE "DEMO.BAS") THEN
+  PRINT MM.INFO(FILESIZE "DEMO.BAS")
+ENDIF
+
+@ C MEMORY | MEMORY | Show interpreter storage usage.
+Use it at the prompt to inspect tokenized program space, variable table usage and available BASIC heap. This report describes BASIC's allocated regions. It is useful after allocating arrays or before loading a larger program.
+= At the BASIC prompt
+MEMORY
+
+@@ access | Guest memory access
+@ F PEEK | PEEK(BYTE address); PEEK(WORD address); PEEK(INTEGER address); PEEK(FLOAT address); PEEK(VAR variable, offset); PEEK(VARADDR variable); PEEK(PROGMEM, offset); PEEK(high, low) | Read guest memory or find a BASIC variable's address.
+`BYTE` returns an unsigned byte. `WORD` and `INTEGER` return signed 32-bit integers. `WORD` requires four-byte alignment. `INTEGER` and 32-bit `FLOAT` require even addresses. `VAR` and `PROGMEM` take zero-based offsets. `VARADDR` returns the address of a BASIC scalar or indexed element. Use hexadecimal literals for addresses with bit 31 set. The legacy high and low operands combine two 16-bit halves. MCP uses big-endian storage.
+= Example using only allocated BASIC storage
+DIM value% = 42
+PRINT PEEK(VAR value%, 3)
+PRINT PEEK(INTEGER PEEK(VARADDR value%))
+~ Both lines print 42. Offset 3 is the least significant byte of the four-byte integer.
+
+@ C POKE | POKE BYTE address, value; POKE WORD address, value; POKE INTEGER address, value; POKE FLOAT address, value; POKE VAR variable, offset, value; POKE high, low, value | Write guest memory or a byte of variable storage.
+Addressed writes use the widths from `PEEK`. `VAR` writes one byte at a zero-based offset within a writable scalar or array element. The legacy high and low form writes one byte. For direct addresses, use mapped guest memory you own or the width documented for the register. A string's first storage byte is its length.
+= Example using only allocated BASIC storage
+DIM value%
+POKE VAR value%, 3, 42
+PRINT value%
+~ Prints 42.
+
+= Write a float through its address
+DIM values!(1)
+POKE FLOAT PEEK(VARADDR values!(0)), 1.5
+PRINT PEEK(FLOAT PEEK(VARADDR values!(0)))
+~ Prints 1.5. The write updates four bytes.

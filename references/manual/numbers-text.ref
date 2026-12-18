@@ -1,0 +1,217 @@
+@@ numeric-order | Magnitude, rounding and numeric ranges
+@ F ABS | ABS(x) | Return the magnitude of a number.
+Use it to ignore a sign while comparing distances and errors. Numeric arguments keep their integer or floating-point kind. `ABS(-2147483648)` raises an overflow error.
+= Example
+PRINT ABS(-17)
+PRINT ABS(-2.5)
+~ Prints 17 and 2.5.
+
+@ F SGN | SGN(x) | Return the sign as -1, 0 or 1.
+The result is an integer. It is useful for testing which side of a reference point a measurement lies on.
+= Example
+PRINT SGN(-4); SGN(0); SGN(4)
+~ Prints -1, 0 and 1.
+
+@ F CINT | CINT(x) | Convert to a BASIC integer.
+A float rounds to the nearest signed 32-bit integer, with halfway cases away from zero. Out-of-range values raise an error. An integer argument is returned unchanged.
+= Example
+PRINT CINT(2.5); CINT(-2.5)
+~ Prints 3 and -3. Use `&H80000000` for the bit pattern of the smallest integer, −2,147,483,648.
+
+= Keep a large counter exact
+amount! = 16777216
+count% = 16777216
+PRINT amount! + 1.0 = amount!
+PRINT count% + 1
+~ An integer holds all 32 bits in its signed range. A float has about seven significant decimal digits. The first line prints 1 because the sum rounds back to the original float. The integer sum prints 16777217.
+
+@ F INT, FIX | INT(x); FIX(x) | Return a whole-number value.
+`INT` rounds down toward negative infinity. `FIX` discards the fractional part toward zero. For a nonnegative value they agree. Both return an integer. An integer argument is returned unchanged. A floating-point result outside the signed 32-bit range raises an error.
+= Example
+PRINT INT(-2.7); FIX(-2.7)
+~ Prints -3 and -2.
+
+@ F MIN, MAX | MIN(a [, b ...]); MAX(a [, b ...]) | Return the lowest or highest numeric argument.
+Pass one or more numbers, up to 50. In compiled expressions, the two-argument form can compare two integer values exactly and return an integer. The general implementation compares floating-point values and returns a float. Use floating-point arguments if you want the same binary32 rounding in either mode.
+= Example
+low! = MIN(18, 4, 21)
+high! = MAX(18, 4, 21)
+PRINT low!; high!
+~ Prints 4 and 21.
+
+@@ angle-units | Angles and trigonometry
+@ F PI, RAD, DEG | PI; RAD(degrees); DEG(radians) | Read pi or convert between angular units.
+`PI` is a read-only constant used without parentheses. Pass a degree measurement to `RAD` before calling a trigonometric function. Use `DEG` on an angle returned in radians.
+= Example
+PRINT PI
+PRINT RAD(180)
+PRINT DEG(PI / 2)
+~ The first two values are approximately 3.14159, and the last is 90.
+
+@ F SIN, COS, TAN | SIN(radians); COS(radians); TAN(radians) | Evaluate basic trigonometric functions.
+The input is an angle in radians. Use `RAD` for inputs written in degrees. On supported Gen2 hardware, `SIN` and `COS` can use the Floating Math Block for angles approximately within -pi to +pi. Other angles use software. Tangent grows very large near odd multiples of pi over two.
+= Example
+PRINT SIN(RAD(30))
+PRINT COS(0)
+PRINT TAN(RAD(45))
+~ Results are approximately 0.5, 1 and 1.
+
+@ F ASIN, ACOS | ASIN(x); ACOS(x) | Return an angle from a sine or cosine.
+Inputs must lie from -1 through 1. Arcsine returns radians from -pi/2 to pi/2. Arccosine returns radians from 0 to pi. Convert with `DEG` for a degree result.
+= Example
+PRINT DEG(ASIN(0.5))
+PRINT DEG(ACOS(0.5))
+~ Results are approximately 30 and 60.
+
+@ F ATN, ATAN2 | ATN(x); ATAN2(y, x) | Return an inverse tangent in radians.
+`ATN` takes one ratio and reports a principal angle. `ATAN2` takes two Cartesian components in y, x order and uses their signs to choose the quadrant. Use `ATAN2` when x can be zero or negative.
+= Example
+PRINT DEG(ATN(1))
+PRINT DEG(ATAN2(1, -1))
+~ Results are approximately 45 and 135.
+
+@@ numeric-eval | Powers, expressions and random values
+@ F SQR | SQR(x) | Calculate a nonnegative square root.
+The argument may be zero or positive. A negative argument raises an error. The result is floating point.
+= Example
+PRINT SQR(81)
+~ Prints 9.
+
+@ F EXP, LOG | EXP(x); LOG(x) | Calculate a power of e or a natural logarithm.
+`EXP(x)` computes e to the power x. `LOG` accepts a strictly positive argument and uses base e. These operations undo each other within the accuracy of floating-point arithmetic.
+= Example
+PRINT EXP(1)
+PRINT LOG(EXP(2))
+~ Results are approximately 2.71828 and 2.
+
+@ C RANDOMIZE | RANDOMIZE seed | Seed the pseudo-random sequence.
+Choose a seed from 0 to 2,147,483,647. Starting with the same seed repeats the sequence on the same build. This is useful for repeatable games and test data.
+= Example
+RANDOMIZE 42
+first! = RND
+RANDOMIZE 42
+PRINT first! = RND
+~ Prints a true comparison.
+
+@ F RND | RND; RND() | Return the next pseudo-random fraction.
+The value is at least zero and less than one. Use `RANDOMIZE` to set the seed. Multiply before applying `INT` to choose among a fixed number of outcomes.
+= Example
+RANDOMIZE 42
+die% = INT(RND() * 6) + 1
+PRINT die%
+~ Prints an integer from 1 through 6.
+
+@ F CHOICE | CHOICE(test, whenTrue, whenFalse) | Evaluate one of two expressions.
+A nonzero test selects `whenTrue`. Only the selected expression is evaluated. The result can be a string, an integer, or a float, according to that expression.
+= Example
+denominator% = 0
+PRINT CHOICE(denominator% <> 0, 20 / denominator%, 0)
+PRINT CHOICE(2 < 5, "short", "long")
+~ Prints 0 and `short`. The division is skipped.
+
+@ F EVAL | EVAL(expression$) | Evaluate BASIC expression text.
+Supply an expression, such as a calculation or a reference to an existing variable. The result has the expression's type. A statement such as `PRINT 2` is not an expression.
+= Example
+width% = 6
+PRINT EVAL("width% * 7")
+~ Prints 42.
+
+@@ base-conversions | Strings that represent numbers
+@ F BIN$, HEX$, OCT$ | BIN$(x [, digits]); HEX$(x [, digits]); OCT$(x [, digits]) | Format an integer in bases 2, 16 and 8.
+The optional width is a minimum, filled with leading zeroes. A larger representation is returned in full. Negative integers are shown using their 32-bit bit pattern.
+= Example
+PRINT BIN$(10, 8)
+PRINT HEX$(42, 4)
+PRINT OCT$(8)
+~ Prints `00001010`, `002A` and `10`.
+
+@ F VAL | VAL(text$) | Convert a numeric string into a BASIC value.
+Accepts decimal numbers and the `&H`, `&O`, and `&B` prefixes. Decimal input can return an integer or float according to the parsed text. It reads a numeric prefix, so use separate validation if trailing text should be treated as an error. Floating-point input rounds directly to the nearest binary32 value, with ties to even.
+= Example
+PRINT VAL("12.5")
+PRINT VAL("&H2A")
+PRINT VAL("&B1010")
+~ Prints 12.5, 42 and 10.
+
+@ F STR$ | STR$(number [, width [, places [, pad$]]]) | Format a number as a BASIC string.
+Width and pad set the minimum integer-part width and its padding byte. Places controls digits after the point. A negative places value requests exponential notation. Automatic formatting of floats uses about seven significant digits. Use `FORMAT$` for labels, explicit signs or printf-style fields.
+= Example
+PRINT STR$(7, 3, 2, "0")
+~ Prints `007.00`.
+
+@ F FORMAT$ | FORMAT$(number [, format$]) | Format a number with one printf-style conversion.
+The default is `%g`. The supplied format can contain literal text and one conversion using `e`, `E`, `f`, `g`, or `G`. It supports field width, precision and the flags space, minus, plus and zero. The resulting text must fit in 255 bytes.
+= Example
+PRINT FORMAT$(12.345, "value=%06.2f")
+~ Prints `value=012.35`.
+
+@@ string-basics | Bytes, case and repeated characters
+@ F LEN | LEN(text$) | Count the bytes in a normal string.
+BASIC strings can contain zero bytes. Length counts those bytes as well as printable text. Ordinary strings hold at most 255 bytes.
+= Example
+PRINT LEN("Foenix")
+PRINT LEN("A" + CHR$(0) + "B")
+~ Prints 6 and 3.
+
+@ F ASC, CHR$ | ASC(text$); CHR$(code) | Convert between a byte value and a one-byte string.
+`ASC` reads the first byte and returns zero for an empty string. `CHR$` accepts integer values 0 through 255. For example, use `LEN` to distinguish an empty string from a single zero byte.
+= Example
+PRINT ASC("Apple")
+PRINT CHR$(65)
+PRINT LEN(CHR$(0))
+~ Prints 65, `A` and 1.
+
+@ F LCASE$, UCASE$ | LCASE$(text$); UCASE$(text$) | Convert ASCII letter case.
+Return a new string. These functions leave the original variable unchanged and retain nonletter bytes. Use the same case conversion on both strings before case-insensitive text comparisons.
+= Example
+PRINT LCASE$("MCP-Gen2")
+PRINT UCASE$("MCP-Gen2")
+~ Prints `mcp-gen2` and `MCP-GEN2`.
+
+@ F STRING$ | STRING$(count, value) | Repeat one byte.
+Count ranges from 0 through 255. Supply a numeric byte value or a nonempty string, whose first byte is used. Other bytes in a supplied string are ignored.
+= Example
+PRINT STRING$(5, "-")
+PRINT STRING$(3, 65)
+~ Prints a row of five hyphens, then `AAA`.
+
+@ F SPACE$, SPC | SPACE$(count); SPC(count) | Return a string of spaces.
+The two names are equivalent. The count must be from 0 through 255. Use this for a fixed gap. Use `TAB` to move from the current console column to a specific column.
+= Example
+PRINT "["; SPACE$(3); "]"
+PRINT "left"; SPC(4); "right"
+
+@ F TAB | TAB(column) | Return spacing for a one-based console column.
+The target column is 1 through 255. If output has already passed it, the string begins with a newline and continues with spaces. Use inside `PRINT` to align text.
+= Example
+PRINT "Name"; TAB(16); "Score"
+PRINT "Ada"; TAB(16); 42
+
+@@ string-parts | Slicing, searching and extracting fields
+@ F LEFT$, RIGHT$ | LEFT$(text$, count); RIGHT$(text$, count) | Take a prefix or suffix.
+Count is from 0 through 255. If it exceeds the string length, the whole string is returned. Zero produces an empty string.
+= Example
+PRINT LEFT$("north-12", 5)
+PRINT RIGHT$("north-12", 2)
+~ Prints `north` and `12`.
+
+@ F MID$ | MID$(text$, start [, count]) | Take a slice from a one-based position.
+Omit the count to return the rest of the string. A valid start position beyond the current end, or a count of zero, produces an empty string. It returns a value without modifying the source.
+= Example
+PRINT MID$("north-12", 7)
+PRINT MID$("north-12", 2, 3)
+~ Prints `12` and `ort`.
+
+@ F INSTR | INSTR([start,] text$, needle$) | Find a case-sensitive byte sequence.
+The optional start is one-based and comes before the strings. The result is the first matching position at or after the start. Zero means there is no match or the needle is empty.
+= Example
+PRINT INSTR("red,red", "red")
+PRINT INSTR(2, "red,red", "red")
+~ Prints 1 and 5.
+
+@ F FIELD$ | FIELD$(text$, field [, delimiters$ [, quotes$]]) | Extract one field from delimited text.
+Field numbers start at 1. Comma is the default delimiter. Each byte in the delimiter string can split fields. Optional quote characters protect delimiters inside a quoted field and are retained in the result. Surrounding spaces are trimmed. Missing or empty fields return an empty string.
+= Example
+PRINT FIELD$("north; 14; done", 2, ";")
+PRINT FIELD$("A," + CHR$(34) + "B,C" + CHR$(34), 2, ",", CHR$(34))
+~ Prints `14` and `"B,C"` with the quotes.

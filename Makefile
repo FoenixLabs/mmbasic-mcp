@@ -6,6 +6,8 @@ MCP_BYTECODE ?= 1
 CC := $(SDK)/bin/m68k-elf-gcc
 PGZ := $(SDK)/bin/elf2pgz
 LANGUAGE_REFERENCE := output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf
+MANUAL_DIR := references/manual
+MANUAL_WORK := $(BUILD_DIR)/manual
 # Use the native 32-bit integer instructions common to the 68040 and 68060,
 # tuned for the dual-issue 68LC060 pipeline while remaining valid on 68LC040+.
 MCP_ARCH := -m68020-60 -mtune=68060 -msoft-float
@@ -22,7 +24,7 @@ COMMON := MMBasic/MMBasic.c MMBasic/VM.c MMBasic/Bytecode.c MMBasic/Commands.c M
           mcp/Tick.c mcp/IntegerFast.c mcp/FloatMath.c mcp/SoftFloat.c mcp/FloatFormat.c mcp/FloatParse.c mcp/Serial.c mcp/Utilities.c mcp/Records.c mcp/Arrays.c mcp/LongString.c
 
 .DEFAULT_GOAL := all
-.PHONY: all mcp-gen1 mcp-gen2 test-mcp test-mcp-pcm test-mcp-graphics test-mcp-compat test-mcp-audio test-mcp-mp3 clean
+.PHONY: all mcp-gen1 mcp-gen2 manual test-mcp test-mcp-pcm test-mcp-graphics test-mcp-compat test-mcp-audio test-mcp-mp3 clean
 all: mcp-gen1 mcp-gen2
 
 PORTS := mcp-gen1 mcp-gen2
@@ -84,17 +86,20 @@ $(AUDIO_CACHE): mcp/AudioCache.S Makefile
 	@mkdir -p "$(@D)"
 	"$(CC)" -m68040 -c "$<" -o "$@"
 
-$(AUDIO_LINK): mcp/pcm_link.py $(subst $(mcp_space),\ ,$(SDK_LINK_SCRIPT))
+$(AUDIO_LINK): scripts/pcm_link.py $(subst $(mcp_space),\ ,$(SDK_LINK_SCRIPT))
 	@mkdir -p "$(@D)"
 	python3 "$<" "$(SDK_LINK_SCRIPT)" "$@"
 
-$(BUILD_DIR)/mcp/graphics-link-gen1/mcp.ld: mcp/graphics_link.py $(subst $(mcp_space),\ ,$(SDK_LINK_SCRIPT))
+$(BUILD_DIR)/mcp/graphics-link-gen1/mcp.ld: scripts/graphics_link.py $(subst $(mcp_space),\ ,$(SDK_LINK_SCRIPT))
 	@mkdir -p "$(@D)"
 	python3 "$<" "$(SDK_LINK_SCRIPT)" "$@" 1
 
-$(BUILD_DIR)/mcp/graphics-link-gen2/mcp.ld: mcp/graphics_link.py $(AUDIO_LINK)
+$(BUILD_DIR)/mcp/graphics-link-gen2/mcp.ld: scripts/graphics_link.py $(AUDIO_LINK)
 	@mkdir -p "$(@D)"
 	python3 "$<" "$(AUDIO_LINK)" "$@" 2
+
+manual:
+	node scripts/build-reference.cjs --src "$(MANUAL_DIR)" --work "$(MANUAL_WORK)" "$(LANGUAGE_REFERENCE)"
 
 $(BUILD_DIR)/mcp-gen2.elf: $(MP3_OBJECT)
 $(PGZ_FILES): MCP_PGZ_FLAGS := --address-bits 32
