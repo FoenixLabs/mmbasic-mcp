@@ -107,13 +107,11 @@ $(PGZ_FILES): $(BUILD_DIR)/%/basic.pgz: $(BUILD_DIR)/%.elf
 	@mkdir -p "$(@D)"
 	"$(PGZ)" $(MCP_PGZ_FLAGS) "$<" "$@"
 
-SAMPLE_INPUTS = $(shell find samples \( -type f -o -type d \) -print | sed 's/ /\\ /g')
-.SECONDEXPANSION:
-$(ZIP_FILES): $(BUILD_DIR)/mmbasic-%.zip: $(BUILD_DIR)/%/basic.pgz $(LANGUAGE_REFERENCE) $$(SAMPLE_INPUTS) Makefile
+$(ZIP_FILES): $(BUILD_DIR)/mmbasic-%.zip: $(BUILD_DIR)/%/basic.pgz $(LANGUAGE_REFERENCE) Makefile
 	@set -e; \
 	dir=$$(mktemp -d "$(@D)/.mmbasic-zip.XXXXXX"); \
 	trap 'rm -rf "$$dir"' EXIT; \
-	python3 -m zipfile -c "$$dir/$(@F)" "$<" "$(LANGUAGE_REFERENCE)" samples; \
+	python3 -m zipfile -c "$$dir/$(@F)" "$<" "$(LANGUAGE_REFERENCE)"; \
 	mv "$$dir/$(@F)" "$@"
 
 -include $(COMMON_OBJECTS:.o=.d) $(MAIN_OBJECTS:.o=.d) $(AUDIO_OBJECTS:.o=.d) $(MP3_OBJECT:.o=.d) $(GFX_OBJECTS:.o=.d)

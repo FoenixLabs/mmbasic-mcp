@@ -5,13 +5,13 @@
 | `mcp-gen1` | `build/mcp-gen1/basic.pgz` | `build/mmbasic-mcp-gen1.zip` | Foenix A2560K Gen1 K25, MC68040V at 25 MHz |
 | `mcp-gen2` | `build/mcp-gen2/basic.pgz` | `build/mmbasic-mcp-gen2.zip` | Foenix A2560Me, MC68LC060 at 66 MHz |
 
-Both ports use the MMBasic 5.05.05 interpreter and share their MCP console, editor, timing, and filesystem code in [mcp](mcp/). The SDK targets the instruction set common to the 68040 and 68060, with single-precision software floating point.
+Both ports are based on MMBasic 5.05.05 and use the MCP bytecode VM by default. They share their MCP console, editor, timing, and filesystem code in [mcp](mcp/). The default build uses `-O2` and targets the instruction set common to the 68040 and 68060, with 68060 scheduling and software floating point.
 
 ## Build and run
 
-Run `make` to build and package both ports, or run `make mcp-gen1` or `make mcp-gen2` to build and package one. Each ZIP contains that port's `basic.pgz`, the [language reference PDF](output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf), and the [samples directory](samples/README.md) at its root. The build also produces an ELF with debug symbols and a linker map for each target. GNU Make and Python 3 are required. The default SDK is `~/opt/mcp-sdk-gcc-15.2.0-linux-x86_64`. Use `make SDK=/path/to/mcp-sdk` for a different install.
+Run `make` to build and package both ports, or run `make mcp-gen1` or `make mcp-gen2` to build and package one. Each ZIP contains that port's `basic.pgz` and the language reference PDF at its root. The build also produces an ELF with debug symbols and a linker map for each target. GNU Make and Python 3 are required. The default SDK is `~/opt/mcp-sdk-gcc-15.2.0-linux-x86_64`. Use `make SDK=/path/to/mcp-sdk` for a different install. [Language reference PDF](output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf)
 
-To build just the interpreters, run `make build/mcp-gen1/basic.pgz build/mcp-gen2/basic.pgz`. These targets build from the port source and SDK alone. The ZIP targets collect `samples/` at packaging time.
+To build just the interpreters, run `make build/mcp-gen1/basic.pgz build/mcp-gen2/basic.pgz`. These targets build from the port source and SDK alone. Sample projects are available in the repository. [Samples](samples/README.md)
 
 When documenting a new command or function, add its syntax to the relevant summary table, then follow the table with detailed usage and a runnable BASIC example.
 
@@ -168,6 +168,20 @@ Additional limitations on both targets include basic prompt line editing, no sep
 - *A2560K Gen1 (K25) Hardware Reference*, rev 0.2. See GAVIN and Super I/O, pp. 36, 41, 46–49, VICKY III block text, p. 72, DVI transmitter initialization, p. 79, the GDMA and blitter, pp. 51–63, GUI bitmap mode, pp. 73–74, VGE, pp. 82–96, and the BEATRIX codec control port, p. 107.
 - *A2560Me Hardware Reference*, rev 1.8. See SD controllers, pp. 35–36, USB-C UARTs, pp. 38–39, the Super I/O and GAVIN I²C master, pp. 41–42, VICKY II block text, p. 62, the GUI bitmap engine, pp. 69–71, VDMA, pp. 84–87, and GGE, pp. 103–115.
 
+## Porting existing BASIC programs
+
+The DOS/Windows build in this tree uses 64-bit integers and double-precision floats. Other MMBasic editions vary. When moving a program to either MCP port, check these assumptions first.
+
+| Assumption in an existing program | MCP behavior |
+|---|---|
+| Large counters, masks, or shifts | `INTEGER` and `%` are signed 32-bit. Shift counts range from 0 through 31. |
+| Double-precision calculations | `FLOAT` and `!` use IEEE 754 binary32. Unsuffixed variables default to `FLOAT` unless the program changes `OPTION DEFAULT`. |
+| Direct memory access and binary records | Numeric elements and fields occupy four bytes. Use `SINGLE` for float fields and check the widths and byte order of file records. |
+| Eight-byte `LONGSTRING` or audio array elements | A `LONGSTRING` payload element holds four bytes. Each `PLAY ARRAY` element packs two signed 16-bit samples. |
+| Platform devices and commands | Use MCP paths and UART assignments, and check the language reference for each board's graphics and audio capabilities. `QUIT` returns to MCP. |
+
+Specify the type of variables and routine parameters when exact range, precision, or by-reference behavior matters. Names remain case-insensitive. A period separates record members.
+
 ## Integer arithmetic
 
 Both MCP ports use signed 32-bit `INTEGER` and `%` values, from −2,147,483,648 through 2,147,483,647. Integer arithmetic runs on the 68040/68060's native 32-bit registers. Integer addition, subtraction, multiplication, negation and nonnegative powers wrap at 32 bits. Shifts accept counts of 0 through 31. `INC` and integer division report overflow when their result is out of range.
@@ -184,7 +198,22 @@ Both MCP ports use IEEE 754 binary32 for `FLOAT`, including `!` variables, unsuf
 
 `PEEK(FLOAT address)` and `POKE FLOAT address, value` read and write four bytes at even addresses. `BIN2STR$` and `STR2BIN` use the four-byte IEEE 754 `SINGLE` type for real data. MCP uses single-precision math, and its decimal input rounds directly to binary32. Decimal output formats the stored value using integer arithmetic.
 
-A2560Me with FPGA build 87 or later can accelerate BASIC's floating-point `+`, `-`, `*`, `/`, and `SQR()` through the Floating Math Block. BASIC probes the block on startup. Gen1, older Gen2 builds, and operations involving subnormals or other exceptional values use the software path. See the *A2560Me Hardware Reference*, pp. 49–52.
+A2560Me with FPGA build 87 or later can accelerate floating-point `+`, `-`, `*`, `/`, `SQR()`, `SIN()`, and `COS()` through the Floating Math Block. BASIC probes the block on startup. Gen1 and older Gen2 builds use software. On supported Gen2 builds, software handles exceptional values and trigonometric angles outside the hardware's approximately −π to +π range. See the *A2560Me Hardware Reference*, pp. 49–52.
+
+## Bytecode execution
+
+At the start of execution, the default MCP runtime compiles the loaded, tokenized BASIC program into in-memory bytecode. The VM executes arithmetic, branches, loops, and routine calls. Supported `IF` and `SELECT CASE` forms and `KEYDOWN()` have dedicated bytecode paths. A source-to-bytecode lookup cache helps the VM resume after calling existing command handlers.
+
+Keep the same BASIC source files and use `LIST`, `EDIT`, `SAVE`, and `RUN` as usual. The system builds bytecode for the loaded program automatically. The prompt, features handled by existing routines, and execution with `TRACE ON` use the interpreter paths. Loading or replacing a program, restarting it with `RUN`, or writing to program memory invalidates compiled state as applicable.
+
+Use separate build directories to compare the default VM with the reference interpreter.
+
+```sh
+make BUILD_DIR=build/vm test-mcp
+make BUILD_DIR=build/reference MCP_BYTECODE=0 test-mcp
+```
+
+The regression fixtures exercise typed arithmetic, strings, multidimensional subscripts, nested calls, `EVAL`, branches, and error recovery.
 
 ## Graphics
 
@@ -240,16 +269,3 @@ Run `make test-mcp-audio` to verify the BASIC `PLAY` commands. The regression us
 Run `make test-mcp-mp3` to include the Gen2 MP3 regression. It uses `ffmpeg` with `libmp3lame` to generate its inputs and checks decoded stereo audio, pause and resume, volume, completion, playlist navigation, and decoder release. The Gen1 regression checks that `PLAY MP3` reports the Gen2 requirement.
 
 Some A2560Me emulator builds discard partial MP3 frames when the FPGA FIFO briefly empties. For those builds, apply [the decoder fragment fix](tests/mcp/a2560me-mp3-fragments.patch) in a separate emulator checkout and rebuild it. Run the regression with `A2560_GEN2_BIN=/absolute/path/to/a2560-gen2-emu make test-mcp-mp3` to use that binary with the configured MCP boot ROMs.
-
-### MCP bytecode virtual machine
-
-Both MCP ports use bytecode by default for stored programs and the interactive prompt. The VM compiles statement dispatch and expression evaluation, including strings, user functions, and `SELECT CASE` comparisons. Arithmetic and device commands call the shared runtime. Label jumps and bare `NEXT` have dedicated instructions. Names remain case-insensitive, and BASIC files retain their source format for `LIST`, `EDIT`, and `SAVE`.
-
-The VM compiles and caches code as the program runs. `RUN`, `CHAIN`, edits, and writes to program memory invalidate the compiled code. The VM recompiles evicted code when it is needed again. Use a separate build directory to compare with the reference interpreter.
-
-```sh
-make BUILD_DIR=build/vm test-mcp
-make BUILD_DIR=build/reference MCP_BYTECODE=0 test-mcp
-```
-
-The same tests exercise both execution modes. The VM fixture checks typed arithmetic, strings, multidimensional subscripts, nested calls, `EVAL`, branches, and error recovery.

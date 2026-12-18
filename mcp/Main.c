@@ -269,7 +269,8 @@ int main(int argc, char **argv)
     last_tick = McpClockTicks();
     MMPrintString(MES_SIGNON);
     MMPrintString(MCP_PORT "\r\n");
-    MMPrintString(COPYRIGHT);
+    MMPrintString(COPYRIGHT
+                  "Copyright 2026-2027 Jesus Garcia\r\n");
 
     if (setjmp(mark)) {
         McpResetErrorTarget();

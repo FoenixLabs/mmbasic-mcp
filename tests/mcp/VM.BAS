@@ -3,6 +3,12 @@ OPTION EXPLICIT
 DIM counter%, repeats%, total%, phase%, observed%, checks%
 DIM labelText$
 DIM table!(1,1,1)
+DIM tileCode!=33, tileKind!
+SelectTile(tileCode!-32,tileKind!)
+IF tileKind!<>12 THEN ERROR "VM SELECT routine parameter and reference result"
+SelectTile(98,tileKind!)
+IF tileKind!<>610 THEN ERROR "VM SELECT routine case range"
+SelectLocalTile
 table!(1,1,1)=2.5
 labelText$=MakeLabel$("Ab,C")
 IF labelText$<>"[AB,C]" OR LEN(labelText$)<>6 THEN ERROR "VM string expression"
@@ -64,3 +70,17 @@ FUNCTION Touch%()
   INC phase%
   Touch%=1
 END FUNCTION
+
+SUB SelectTile(code, kind)
+  SELECT CASE code
+    CASE 0: kind=0
+    CASE 1: kind=12
+    CASE 88 TO 105: kind=512+code
+  END SELECT
+END SUB
+
+SUB SelectLocalTile
+  LOCAL kind
+  SelectTile(33-32,kind)
+  IF kind<>12 THEN ERROR "VM SELECT result passed through caller LOCAL"
+END SUB
