@@ -1583,6 +1583,215 @@ For a game, draw the HUD on a transparent indexed bitmap, use a tile layer for t
 
 The K25 emulator exercises the CPU path because its GUI blitter registers are stubs. The Gen2 emulator exercises VDMA. Emulator verification covers the drawing and layer output. Physical boards are required to measure memory bandwidth and verify the cache and DMA behaviour on hardware.
 
+<!--page networking-->
+# Unified TCP/UDP networking
+
+MMBasic extends its numbered file channels (`#1`–`#10`) so IPv4 TCP and UDP sockets work with standard stream I/O commands (`PRINT #`, `INPUT #`, `LINE INPUT #`, `INPUT$()`, `LOC()`, `EOF()`, `CLOSE #`), supplemented by `ACCEPT()`, `PEER$()`, `ON SOCKET` and `MM.SOCKET%`. On **mcp-gen1 (A2560K)**, sockets run through Foenix/MCP's built-in FELINC stack (MCP 2.1.0+ with LAN9221 Ethernet). Opening a socket starts MCP networking automatically if it is off. On **mcp-gen2 (A2560Me)**, network opens report `Network unavailable`.
+
+| Form | `OPEN` syntax | Role |
+|---|---|---|
+| TCP client | `OPEN "tcp:<host>:<port>[,TIMEOUT=<ms>][,NONBLOCK]" FOR <mode> AS #n` | Connects to an IPv4 address or hostname. `TIMEOUT` defaults to 10000 ms. `NONBLOCK` returns immediately. |
+| TCP server | `OPEN "tcp:[<bind_ip>]:<port>" FOR <mode> AS #n` | Listens on a local TCP port (`"tcp::8080"` binds all interfaces). |
+| UDP endpoint | `OPEN "udp:[<host>]:<port>[,LOCAL=<port>][,BROADCAST]" FOR <mode> AS #n` | Sends to `<host>:<port>` (filtering replies to that peer unless overridden) or listens on `<port>` when `<host>` is blank. |
+
+`<mode>` may be `RANDOM`, `INPUT`, or `OUTPUT`; all three open a bidirectional channel.
+
+| Command / Function | TCP listener (`tcp::port`) | TCP stream (client / accepted) | UDP channel (`udp:...`) |
+|---|---|---|---|
+| `LOC(#n)` | `1` if a client is waiting for `ACCEPT(#n)`, else `0`. | Unread bytes in the receive buffer (`>= 0`). | Byte size of the next queued datagram (`> 0`), or `0`. |
+| `EOF(#n)` | Always `0` while open. | `0` while open or connecting; `1` when closed with 0 bytes left or when `NONBLOCK` connect fails/times out. | Always `0` while open. |
+| `INPUT$(k, #n)` | Raises error. | Reads up to `k` available bytes immediately (max 255). | Dequeues one datagram, updates `PEER$(#n)`, returns up to `k` bytes (max 255) and discards any remainder. |
+| `PRINT #n, ...` | Raises error. | Sends bytes over the TCP stream. | Sends one atomic UDP datagram per statement (end with `;` to omit CRLF). Errors if no peer is set. |
+| `INPUT #n` / `LINE INPUT #n` | Raises error. | Reads delimited fields or a line up to LF (stripping optional CR). | Reads from the next incoming datagram and updates `PEER$(#n)`. |
+| `CLOSE #n` | Stops listening, releases port immediately, clears `ON SOCKET`. | Closes stream cleanly, clears `ON SOCKET`, frees `#n`. | Releases bound UDP port, clears `ON SOCKET`, frees `#n`. |
+
+<div class="note"><strong>Lifecycle and error handling</strong><p><code>NEW</code>, <code>RUN</code>, <code>END</code>, <code>CLEAR</code>, <code>QUIT</code>, Ctrl+C, and unhandled runtime errors automatically clear all <code>ON SOCKET</code> handlers, close all open sockets, and release bound ports immediately for reuse. Broken writes, timeouts, and unreachable hosts report errors through <code>ON ERROR</code> and <code>MM.ERRNO</code>.</p></div>
+
+<!--page networking-tcp-loops-->
+# TCP polling-loop examples
+
+Polling loops check `LOC(#n)` and `EOF(#n)` alongside a short `PAUSE` so programs stay responsive and handle Ctrl+C without blocking on network reads.
+
+## TCP client with timeout and HTTP fetch
+
+~~~basic
+ON ERROR SKIP 1
+OPEN "tcp:example.com:80,TIMEOUT=3000" FOR RANDOM AS #1
+IF MM.ERRNO <> 0 THEN PRINT "Connect failed: "; MM.ERRMSG$ : END
+ON ERROR ABORT
+
+PRINT #1, "GET / HTTP/1.0"
+PRINT #1, "Host: example.com"
+PRINT #1, ""
+DO WHILE EOF(#1) = 0
+  IF LOC(#1) > 0 THEN PRINT INPUT$(255, #1); ELSE PAUSE 16
+LOOP
+CLOSE #1
+~~~
+
+## Multi-client TCP echo server in a polling loop
+
+~~~basic
+DIM INTEGER clients%(10)
+OPEN "tcp::9000" FOR RANDOM AS #1
+PRINT "TCP echo server on "; PEER$(#1)
+
+DO
+  IF LOC(#1) > 0 THEN
+    c% = ACCEPT(#1)
+    IF c% > 0 THEN
+      clients%(c%) = 1
+      PRINT "Connected #"; c%; " "; PEER$(#c%)
+    ENDIF
+  ENDIF
+  FOR c% = 2 TO 10
+    IF clients%(c%) THEN
+      IF LOC(#c%) > 0 THEN
+        PRINT #c%, INPUT$(255, #c%);
+      ELSEIF EOF(#c%) = 1 THEN
+        PRINT "Closed #"; c%
+        CLOSE #c% : clients%(c%) = 0
+      ENDIF
+    ENDIF
+  NEXT c%
+  PAUSE 16
+LOOP
+~~~
+
+<!--page networking-udp-->
+# UDP polling-loop and broadcast examples
+
+UDP channels are connectionless. Opening `"udp::<port>"` binds a local listening port; each `INPUT$()`, `LINE INPUT #`, or `INPUT #` dequeues one datagram and updates `PEER$(#n)` with the sender's `"ip:port"`. Call `PEER$(#n, sender$)` to aim subsequent `PRINT #n` statements at that peer.
+
+## Multi-peer UDP echo server
+
+~~~basic
+OPEN "udp::9001" FOR RANDOM AS #1
+PRINT "UDP echo server on port 9001"
+DO
+  IF LOC(#1) > 0 THEN
+    msg$ = INPUT$(255, #1)
+    sender$ = PEER$(#1)
+    PEER$(#1, sender$)
+    PRINT #1, "ECHO:" + msg$;
+  ELSE
+    PAUSE 16
+  ENDIF
+LOOP
+~~~
+
+Each `PRINT #1, ...;` sends a single atomic UDP datagram without trailing CRLF. If `INPUT$(k, #1)` requests fewer bytes than the datagram length, the remaining bytes of that datagram are discarded.
+
+## Connected UDP and broadcast
+
+Supplying a remote host sets a default destination and filters incoming replies to that peer unless overridden with `PEER$`. Add `,LOCAL=<port>` to bind a fixed local port, or `,BROADCAST` to permit broadcast destinations.
+
+~~~basic
+OPEN "udp:192.168.1.50:9000,LOCAL=9005" FOR RANDOM AS #1
+PRINT #1, "PING";
+DO WHILE LOC(#1) = 0 : PAUSE 16 : LOOP
+PRINT "Reply from "; PEER$(#1); ": "; INPUT$(255, #1)
+CLOSE #1
+
+OPEN "udp:255.255.255.255:9002,BROADCAST" FOR OUTPUT AS #2
+PRINT #2, "DISCOVER";
+CLOSE #2
+~~~
+
+<!--page networking-events-->
+# Event-driven TCP server with ON SOCKET
+
+`ON SOCKET #n, SubName` dispatches a parameterless `SUB` (or label/line number) cooperatively at statement boundaries and during `PAUSE` whenever channel `#n` becomes ready: a pending client on a TCP listener (`LOC(#n) > 0`), unread data or datagrams (`LOC(#n) > 0`), a `NONBLOCK` connect completion or failure, or a TCP disconnect (`EOF(#n) = 1`).
+
+Inside the handler, `MM.SOCKET%` returns the channel number (`1`–`10`) currently being serviced (`0` outside a callback). Interrupts are masked while a handler runs to prevent re-entry and are level-triggered: returning without draining `LOC(#n)` or closing an `EOF(#n) = 1` socket leaves the interrupt eligible to fire again after the next main-program statement.
+
+## Event-driven multi-client TCP server
+
+~~~basic
+DIM INTEGER ticks%
+OPEN "tcp::9000" FOR RANDOM AS #1
+ON SOCKET #1, OnAccept
+PRINT "Event-driven server on "; PEER$(#1)
+
+DO
+  INC ticks%
+  PAUSE 16
+LOOP
+END
+
+SUB OnAccept
+  LOCAL c% = ACCEPT(#MM.SOCKET%)
+  IF c% > 0 THEN
+    PRINT "Accepted #"; c%; " from "; PEER$(#c%)
+    ON SOCKET #c%, OnData
+  ENDIF
+END SUB
+
+SUB OnData
+  LOCAL c% = MM.SOCKET%
+  IF LOC(#c%) > 0 THEN PRINT #c%, INPUT$(255, #c%);
+  IF EOF(#c%) = 1 THEN
+    PRINT "Disconnected #"; c%
+    CLOSE #c%
+  ENDIF
+END SUB
+~~~
+
+`CLOSE #c%` automatically clears `#c%`'s handler. Use `ON SOCKET #n, 0` to disable a handler without closing the socket.
+
+<!--page networking-events-client-->
+# Event-driven non-blocking client and UDP
+
+Combine `NONBLOCK` with `ON SOCKET` to initiate a TCP connection in the background while the main loop continues updating the display or servicing other channels.
+
+## Non-blocking TCP client with ON SOCKET
+
+~~~basic
+DIM INTEGER done%
+OPEN "tcp:example.com:80,TIMEOUT=3000,NONBLOCK" FOR RANDOM AS #1
+ON SOCKET #1, OnHttp
+PRINT "Connecting in background..."
+
+DO WHILE done% = 0
+  PAUSE 16
+LOOP
+CLOSE #1
+END
+
+SUB OnHttp
+  STATIC INTEGER sent%
+  LOCAL c% = MM.SOCKET%
+  IF sent% = 0 AND EOF(#c%) = 0 THEN
+    PRINT #c%, "GET / HTTP/1.0"
+    PRINT #c%, "Host: example.com"
+    PRINT #c%, ""
+    sent% = 1
+  ENDIF
+  IF LOC(#c%) > 0 THEN PRINT INPUT$(255, #c%);
+  IF EOF(#c%) = 1 THEN done% = 1
+END SUB
+~~~
+
+## Event-driven UDP listener
+
+~~~basic
+OPEN "udp::9001" FOR RANDOM AS #1
+ON SOCKET #1, OnDatagram
+DO
+  PAUSE 16
+LOOP
+END
+
+SUB OnDatagram
+  LOCAL ch% = MM.SOCKET%
+  IF LOC(#ch%) > 0 THEN
+    LOCAL payload$ = INPUT$(255, #ch%)
+    PEER$(#ch%, PEER$(#ch%))
+    PRINT #ch%, "ACK:" + payload$;
+  ENDIF
+END SUB
+~~~
+
 <!--page provenance-->
 # Appendix B | References and revision
 

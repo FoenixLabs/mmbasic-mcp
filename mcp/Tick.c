@@ -23,11 +23,13 @@ void McpClearTicks(void)
 {
     memset(slots, 0, sizeof(slots));
     paused.statement = NULL;
+    McpNetClearHandlers();
 }
 
 void McpUnwindTick(void)
 {
     if (!InterruptReturn) return;
+    McpNetUnwindInterrupt();
     while (LocalIndex > saved.local) ClearVars(LocalIndex--);
     gosubindex = saved.gosub;
     forindex = saved.for_loop;
@@ -107,6 +109,8 @@ static int poll_interrupts(char *resume)
     if (!CurrentLinePtr || InterruptReturn) return false;
     char *audio_handler = McpAudioTakeCompletion();
     if (audio_handler) return dispatch(audio_handler, resume);
+    char *socket_handler = McpNetTakeInterrupt(resume);
+    if (socket_handler) return dispatch(socket_handler, resume);
     for (int i = 0; i < TICK_SLOTS; i++) {
         struct tick_slot *tick = &slots[i];
         if (!tick->handler) continue;

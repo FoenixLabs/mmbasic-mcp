@@ -2863,6 +2863,7 @@ void MIPS16 error(char *msg, ...) {
     // first build the error message in the global string MMErrMsg
 #if defined(MCP)
     McpSyncVmCurrentLinePtr();
+    McpNetAbortPendingPrint();
     McpCloseProgramFile();
     McpDiscardChainRecordTypes();
 #endif

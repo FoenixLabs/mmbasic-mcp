@@ -1,0 +1,85 @@
+@@ networking-ref | Socket commands, functions and events
+@ X OPEN (TCP/UDP) | OPEN "tcp:host:port[,TIMEOUT=ms][,NONBLOCK]" FOR mode AS #n; OPEN "tcp:[bind]:port" FOR mode AS #n; OPEN "udp:[host]:port[,LOCAL=port][,BROADCAST]" FOR mode AS #n | Open a TCP client, TCP listener or UDP socket on a file number.
+Network channels share BASIC file numbers `#1` through `#10` with disk files and UARTs and use Foenix/MCP's built-in FELINC IPv4 stack on A2560K (Gen1). `<mode>` may be `RANDOM`, `INPUT` or `OUTPUT`; all three open a bidirectional channel. For a TCP client, `TIMEOUT=<ms>` bounds DNS resolution and the handshake (default 10000 ms), and `NONBLOCK` returns immediately while connecting in the background (`EOF(#n)` transitions to `1` if the handshake fails or times out). Leaving `<host>` blank (or `0.0.0.0`) on `tcp:` opens a listening server socket. On `udp:`, omitting `<host>` binds a local receiving port; supplying `<host>:<port>` sets the default destination and filters incoming datagrams to that peer unless overridden with `PEER$`. Use `LOCAL=<port>` to choose a specific local UDP source port and `BROADCAST` to allow sending to broadcast addresses such as `255.255.255.255`.
+= TCP client, TCP listener and UDP endpoints
+OPEN "tcp:example.com:80,TIMEOUT=3000" FOR RANDOM AS #1
+OPEN "tcp::9000" FOR RANDOM AS #2
+OPEN "udp::9001" FOR RANDOM AS #3
+OPEN "udp:255.255.255.255:9002,BROADCAST" FOR OUTPUT AS #4
+CLOSE #1, #2, #3, #4
+~ Opens four concurrent IPv4 sockets on channels `#1` through `#4` and closes them cleanly.
+
+@ F ACCEPT | ACCEPT(#listen_fn) | Accept a pending client on a listening TCP channel.
+Checks TCP listening channel `#listen_fn` without blocking. If a client is waiting, allocates the next available BASIC file number (`1`–`10`), binds the accepted TCP stream to it, and returns that channel number. Returns `0` immediately if no client is waiting. If all 10 BASIC file channels are already open, closes the incoming connection and returns `-1`. Raises an error if `#listen_fn` is not a TCP listening socket.
+= Poll a listener and accept incoming clients
+OPEN "tcp::9000" FOR RANDOM AS #1
+DO
+  IF LOC(#1) > 0 THEN
+    client% = ACCEPT(#1)
+    IF client% > 0 THEN
+      PRINT "Accepted #"; client%; " from "; PEER$(#client%)
+      PRINT #client%, "Welcome"
+      CLOSE #client%
+    ENDIF
+  ENDIF
+  PAUSE 16
+LOOP
+~ Accepts each waiting client onto the next free channel, greets it and closes the client socket.
+
+@ F PEER$ | PEER$(#n) | Inspect the remote or local address of a socket channel.
+Returns an `"ip:port"` string describing the socket endpoint. On a TCP stream (client or accepted), returns the connected remote peer's `"ip:port"`. On a TCP listener, returns the local `"bind_ip:port"` (for example `"0.0.0.0:9000"`). On a UDP channel, returns the `"ip:port"` of the sender of the most recently read datagram, or `""` before any datagram has been read.
+= Inspect a TCP listener and accepted peer
+OPEN "tcp::9000" FOR RANDOM AS #1
+PRINT "Listening on "; PEER$(#1)
+DO WHILE LOC(#1) = 0 : PAUSE 16 : LOOP
+c% = ACCEPT(#1)
+PRINT "Connected peer: "; PEER$(#c%)
+CLOSE #c%, #1
+~ Prints `Listening on 0.0.0.0:9000` followed by the client's `ip:port`.
+
+@ C PEER$ | PEER$(#n, target$) | Set the active destination peer on a UDP channel.
+Updates the remote `"host:port"` used by subsequent `PRINT #n` statements on a UDP socket, allowing a single unconnected UDP server channel to reply to multiple senders. If the socket was opened with a default remote peer, updating the target also clears incoming peer filtering. Broadcast destinations require the socket to have been opened with `,BROADCAST`. Raises an error if `#n` is not an open UDP channel.
+= Reply to each incoming UDP sender
+OPEN "udp::9001" FOR RANDOM AS #1
+DO
+  IF LOC(#1) > 0 THEN
+    msg$ = INPUT$(255, #1)
+    sender$ = PEER$(#1)
+    PEER$(#1, sender$)
+    PRINT #1, "ECHO:" + msg$;
+  ENDIF
+  PAUSE 16
+LOOP
+~ Each `PRINT #1, ...;` sends one atomic UDP datagram back to the sender of the packet just read.
+
+@ X ON SOCKET | ON SOCKET #n, handler; ON SOCKET #n, 0 | Register or disable a cooperative event handler for a socket.
+Calls a parameterless `SUB`, label or line number at statement boundaries (and during `PAUSE`) whenever channel `#n` is ready: a waiting connection on a TCP listener (`LOC(#n) > 0`), unread data or datagrams (`LOC(#n) > 0`), `NONBLOCK` connect completion or failure, or a remote TCP disconnect (`EOF(#n) = 1`). Pass `0` to disable the handler. While the handler runs, further interrupts are masked until `END SUB` or `IRETURN`. Interrupts are level-triggered: if the handler returns without draining the ready condition or closing the channel, it remains eligible to fire again after the next main-program statement. `CLOSE #n`, `NEW`, `RUN`, `END`, `CLEAR`, Ctrl+C and unhandled errors automatically clear socket handlers.
+= Event-driven UDP echo handler
+OPEN "udp::9001" FOR RANDOM AS #1
+ON SOCKET #1, OnUdp
+DO
+  PAUSE 16
+LOOP
+END
+
+SUB OnUdp
+  LOCAL ch% = MM.SOCKET%
+  IF LOC(#ch%) > 0 THEN
+    LOCAL d$ = INPUT$(255, #ch%)
+    PEER$(#ch%, PEER$(#ch%))
+    PRINT #ch%, d$;
+  ENDIF
+END SUB
+~ Echoes every arriving datagram while the main loop stays idle in `PAUSE 16`.
+
+@ F MM.SOCKET% | MM.SOCKET% | Read the channel number currently serviced by ON SOCKET.
+Returns the BASIC file number (`1`–`10`) of the socket channel that triggered the active `ON SOCKET` callback, or `0` outside an active `ON SOCKET` handler. Use it so a single shared `SUB` can service multiple accepted client channels.
+= Shared callback for multiple TCP clients
+SUB OnClientData
+  LOCAL c% = MM.SOCKET%
+  IF LOC(#c%) > 0 THEN
+    PRINT #c%, INPUT$(255, #c%);
+  ENDIF
+  IF EOF(#c%) = 1 THEN CLOSE #c%
+END SUB
+~ Inside `OnClientData`, `MM.SOCKET%` identifies whichever accepted client channel has data or closed.

@@ -22,7 +22,7 @@ const h = text => String(text).replace(/[&<>"']/g, char => (
 ));
 const slug = text => text.toLowerCase().replaceAll("$", "-s").replace(/[^a-z0-9]+/g, "-").replace(/-$/, "");
 const renderer = new Renderer();
-const pattern = /("[^"\r\n]*")|('[^\r\n]*)|\b(OPTION|CONST|DIM|PRINT|OPEN|FOR|TO|STEP|NEXT|END|IF|THEN|ELSEIF|ELSE|ENDIF|SELECT|CASE|CLOSE|DO|WHILE|LOOP|AS|READ|DATA|RESTORE|LET|RETURN|GOSUB|GOTO|FUNCTION|SUB|ON|ERROR|QUIT|PAUSE|TIMER|SAVE|LOAD|NEW|APPEND|REM|RANDOMIZE|FM|CHAIN|PLAY|TYPE|LENGTH|LIST|LOCAL|STATIC|INC|SORT|REDIM|PRESERVE|BOUND|LONGSTRING|LINPUT|LMID|AND|OR|XOR|MOD|POKE|TRACE|FILES|CLS|CHDIR|COLOR|COLOUR|SEEK|MODE|PAGE|FRAMEBUFFER|BLIT|PALETTE|PIXEL|LINE|BOX|CIRCLE|TRIANGLE|TEXT|TILEMAP|LAYER|SPRITE)\b/gi;
+const pattern = /("[^"\r\n]*")|('[^\r\n]*)|\b(OPTION|CONST|DIM|PRINT|OPEN|FOR|TO|STEP|NEXT|END|IF|THEN|ELSEIF|ELSE|ENDIF|SELECT|CASE|CLOSE|DO|WHILE|LOOP|AS|READ|DATA|RESTORE|LET|RETURN|GOSUB|GOTO|FUNCTION|SUB|ON|ERROR|QUIT|PAUSE|TIMER|SAVE|LOAD|NEW|APPEND|REM|RANDOMIZE|FM|CHAIN|PLAY|TYPE|LENGTH|LIST|LOCAL|STATIC|INC|SORT|REDIM|PRESERVE|BOUND|LONGSTRING|LINPUT|LMID|AND|OR|XOR|MOD|POKE|TRACE|FILES|CLS|CHDIR|COLOR|COLOUR|SEEK|MODE|PAGE|FRAMEBUFFER|BLIT|PALETTE|PIXEL|LINE|BOX|CIRCLE|TRIANGLE|TEXT|TILEMAP|LAYER|SPRITE|RANDOM|SOCKET|ACCEPT)\b/gi;
 const renderCode = (text, lang) => {
   let result = "";
   let offset = 0;
@@ -40,7 +40,7 @@ renderer.code = ({ text, lang }) => renderCode(text, lang);
 const md = new Marked({ renderer, gfm: true, breaks: false });
 const old = new Map([...read("previous.md").matchAll(/^<!--page ([\w-]+)-->\s*^# ([^\n]+)\n([\s\S]*?)(?=^<!--page|$\n?(?![\s\S]))/gm)]
   .map(([, id, title, body]) => [id, { title: title.replace(/^(?:\d+|Appendix [A-Z]) \| /, ""), body }]));
-const fragments = ["program-data.ref", "flow-storage.ref", "numbers-text.ref", "buffers-system.ref", "audio.ref", "graphics.ref"];
+const fragments = ["program-data.ref", "flow-storage.ref", "numbers-text.ref", "buffers-system.ref", "audio.ref", "graphics.ref", "networking.ref"];
 const topics = new Map();
 const registry = { C: new Map(), F: new Map() };
 for (const filename of fragments) {
@@ -62,8 +62,12 @@ for (const filename of fragments) {
         if (!basic.trim()) throw new Error("Empty example " + names);
         return { label, basic, result: result < 0 ? "" : contents.slice(result).join("\n").replace(/^~ /, "") };
       });
-      const disambiguate = ["DATE$", "TIME$", "TIMER"].includes(aliases[0]);
-      const label = disambiguate ? '<span class="continued">' + (role === "C" ? "assignment" : "read-only value") + "</span>" : "";
+      const disambiguate = ["DATE$", "TIME$", "TIMER", "PEER$"].includes(aliases[0]);
+      const label = disambiguate ? '<span class="continued">' + (
+        aliases[0] === "PEER$"
+          ? (role === "C" ? "target update" : "query")
+          : (role === "C" ? "assignment" : "read-only value")
+      ) + "</span>" : "";
       const title = aliases.map(h).join(", ") + label;
       const allAnchors = ids.slice(1).map(anchor => '<span id="' + anchor + '"></span>').join("");
       const html = '<article class="ref-entry" id="' + ids[0] + '">' + allAnchors + "<h2>" + title + "</h2>" + md.parse(usage) +
@@ -93,7 +97,7 @@ const chapters = [
   { id: "editor", n: "2", title: "Programs and editing", sequence: ["editor", "editor-keys", "editor-files", "entry", "program-files", "execute", "launch-arguments", "chain"], toc: ["editor-files", "entry", "execute"] },
   { id: "variables", n: "3", title: "Variables, arrays and records", sequence: ["declarations", "array-tools", "array-operations", "array-resizing", "sort", "records-ref", "records", "record-arrays", "literal-data"], toc: ["declarations", "array-tools", "records-ref"] },
   { id: "control-flow", n: "4", title: "Control flow and routines", sequence: ["decisions", "loops", "branches", "user-routines", "diagnostic"], toc: ["decisions", "loops", "user-routines"] },
-  { id: "storage", n: "5", title: "Files and streams", sequence: ["file-manager", "file-manager-ref", "file-manager-usage", "directories", "disk-changes", "text-io", "numbered-streams", "file-io", "uart"], toc: ["file-manager-ref", "numbered-streams", "uart"] },
+  { id: "storage", n: "5", title: "Files, streams and networking", sequence: ["file-manager", "file-manager-ref", "file-manager-usage", "directories", "disk-changes", "text-io", "numbered-streams", "file-io", "uart", "networking", "networking-tcp-loops", "networking-udp", "networking-events", "networking-events-client", "networking-ref"], toc: ["file-manager-ref", "numbered-streams", "uart", "networking", "networking-ref"] },
   { id: "numbers", n: "6", title: "Numbers and conversions", sequence: ["numeric-order", "angle-units", "numeric-eval", "base-conversions"], toc: ["angle-units", "numeric-eval", "base-conversions"] },
   { id: "text", n: "7", title: "Text and byte buffers", sequence: ["string-basics", "string-parts", "binary", "long-buffer", "long-slices", "long-functions", "long-transfer", "longstring-io"], toc: ["string-parts", "long-buffer", "long-transfer"] },
   { id: "console-hardware", n: "8", title: "Console, clock and hardware", sequence: ["console-display", "fonts", "rtc", "timing", "system-info", "access", "platform"], toc: ["console-display", "timing", "platform"] },

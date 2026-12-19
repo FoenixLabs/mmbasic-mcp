@@ -80,6 +80,7 @@ void CheckAbort(void)
     }
     McpSerialPoll();
     McpAudioPoll();
+    McpNetPoll();
 }
 
 static int take_queued_key(void)
@@ -276,6 +277,7 @@ int main(int argc, char **argv)
         McpResetErrorTarget();
         McpGraphicsStop();
         McpAudioStop();
+        McpNetCloseAll();
         McpCloseProgramFile();
         McpDiscardChainRecordTypes();
         McpCancelCopy();
@@ -303,6 +305,7 @@ int main(int argc, char **argv)
             ExecuteProgram((char *)ProgMemory);
             McpGraphicsEndProgram();
             McpAudioEndProgram();
+            McpNetEndProgram();
         }
     }
 
@@ -316,6 +319,7 @@ int main(int argc, char **argv)
             ExecuteProgram(nextstmt);
             McpGraphicsEndProgram();
             McpAudioEndProgram();
+            McpNetEndProgram();
             continue;
         }
         if (MMCharPos > 1) MMPrintString("\r\n");
@@ -326,6 +330,7 @@ int main(int argc, char **argv)
             ExecuteProgram(tknbuf);
             McpGraphicsEndProgram();
             McpAudioEndProgram();
+            McpNetEndProgram();
         }
     }
 }

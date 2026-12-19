@@ -133,6 +133,11 @@ void cmd_print(void) {
         i = 0;
     }
 
+#if defined(MCP)
+    int net_print = fnbr > 0 && McpFileIsNet(fnbr);
+    if(net_print) McpNetPrintBegin(fnbr);
+#endif
+
     for(; i < argc; i++) {                                          // step through the arguments
         if(*argv[i] == ',') {
             MMfputc('\t', fnbr);                                    // print a tab for a comma
@@ -162,6 +167,9 @@ void cmd_print(void) {
         }
     }
     if(docrlf) MMfputs("\2\r\n", fnbr);                             // print the terminating cr/lf unless it has been suppressed
+#if defined(MCP)
+    if(net_print) McpNetPrintEnd(fnbr);
+#endif
 }
 
 
@@ -362,6 +370,9 @@ void MIPS16 cmd_new(void) {
 
 void cmd_clear(void) {
     checkend(cmdline);
+#if defined(MCP)
+    McpNetCloseAll();
+#endif
     ClearVars(0);
 }
 
@@ -1451,6 +1462,12 @@ void cmd_on(void) {
             OnKeyGOSUB = GetIntAddress(p);                          // get a pointer to the interrupt routine
             InterruptUsed = true;
         }
+        return;
+    }
+#endif
+#if defined(MCP)
+    if((p = checkstring(cmdline, "SOCKET")) != NULL) {
+        McpNetOnSocket(p);
         return;
     }
 #endif

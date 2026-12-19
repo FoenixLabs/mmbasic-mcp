@@ -11,6 +11,7 @@
 #include "../DOS/Source/Memory.h"
 #include "Hardware_Commands.h"
 #include "Graphics.h"
+#include "Network.h"
 #include "FloatMath.h"
 #include "FloatFormat.h"
 

@@ -8,7 +8,7 @@ This directory holds reference documents and the source files for generated BASI
 - `os/` — Foenix/MCP OS manuals and API references.
 - `manual/` — Source files for the generated MMBasic Language Reference PDF ([output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf](../output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf)):
   - `previous.md` — Base guide chapters and prose.
-  - `program-data.ref`, `flow-storage.ref`, `numbers-text.ref`, `buffers-system.ref`, `audio.ref`, `graphics.ref` — Command, function, and syntax reference fragments.
+  - `program-data.ref`, `flow-storage.ref`, `numbers-text.ref`, `buffers-system.ref`, `audio.ref`, `graphics.ref`, `networking.ref` — Command, function, and syntax reference fragments.
   - `inventory.json` — Reference inventory metadata.
   - `style.css` and `fonts/` — Print layout stylesheet and bundled fonts.
 

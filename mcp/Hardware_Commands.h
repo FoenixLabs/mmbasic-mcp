@@ -58,6 +58,7 @@
     { "Tilemap", T_CMD, 0, cmd_tilemap },
     { "Layer", T_CMD, 0, cmd_layer },
     { "Sprite", T_CMD, 0, cmd_sprite },
+    { "Peer$(",       T_CMD | T_FUN, 0, cmd_peer },
 #elif defined(INCLUDE_TOKEN_TABLE)
     { "As",           T_NA,          0, op_invalid },
     { "Date$",        T_FNA | T_STR, 0, fun_date },
@@ -103,6 +104,9 @@
     { "Pixel(", T_FUN | T_INT, 0, fun_pixel },
     { "PixelIndex(", T_FUN | T_INT, 0, fun_pixelindex },
     { "Sprite(", T_FUN | T_INT, 0, fun_sprite },
+    { "Accept(",      T_FUN | T_INT, 0, fun_accept },
+    { "Peer$(",       T_FUN | T_STR, 0, fun_peer },
+    { "MM.Socket%",   T_FNA | T_INT, 0, fun_socket },
 #else
 void cmd_mode(void);
 void cmd_page(void);
@@ -202,4 +206,8 @@ void fun_lcompare(void);
 void fun_linstr(void);
 void fun_linput(void);
 void fun_bound(void);
+void cmd_peer(void);
+void fun_accept(void);
+void fun_peer(void);
+void fun_socket(void);
 #endif

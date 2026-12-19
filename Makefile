@@ -21,10 +21,10 @@ COMMON := MMBasic/MMBasic.c MMBasic/VM.c MMBasic/Bytecode.c MMBasic/Commands.c M
           mcp/Editor.c mcp/EditorScreen.c mcp/ScreenInput.c mcp/Keyboard.c mcp/FileManager.c \
           mcp/RTC.c mcp/Poke.c mcp/Font.c mcp/Conversion.c mcp/Wav.c mcp/Module.c mcp/hxcmod.c \
           mcp/Graphics.c mcp/GraphicsDraw.c mcp/GraphicsAssets.c mcp/PngDecode.c \
-          mcp/Tick.c mcp/IntegerFast.c mcp/FloatMath.c mcp/SoftFloat.c mcp/FloatFormat.c mcp/FloatParse.c mcp/Serial.c mcp/Utilities.c mcp/Records.c mcp/Arrays.c mcp/LongString.c
+          mcp/Tick.c mcp/IntegerFast.c mcp/FloatMath.c mcp/SoftFloat.c mcp/FloatFormat.c mcp/FloatParse.c mcp/Serial.c mcp/Network.c mcp/Utilities.c mcp/Records.c mcp/Arrays.c mcp/LongString.c
 
 .DEFAULT_GOAL := all
-.PHONY: all mcp-gen1 mcp-gen2 manual test-mcp test-mcp-pcm test-mcp-graphics test-mcp-compat test-mcp-audio test-mcp-mp3 clean
+.PHONY: all mcp-gen1 mcp-gen2 manual test-mcp test-mcp-pcm test-mcp-graphics test-mcp-compat test-mcp-audio test-mcp-mp3 test-mcp-network clean
 all: mcp-gen1 mcp-gen2
 
 PORTS := mcp-gen1 mcp-gen2
@@ -34,6 +34,7 @@ GFX_OBJECTS := $(PORTS:mcp-%=$(BUILD_DIR)/mcp/GraphicsHW-%.o)
 MP3_OBJECT := $(BUILD_DIR)/mcp/mcp/Mp3.o
 AUDIO_CACHE := $(BUILD_DIR)/mcp/AudioCache.o
 INTEGER_MATH := $(BUILD_DIR)/mcp/IntegerMath.o
+NETWORK_TRAP := $(BUILD_DIR)/mcp/NetworkTrap.o
 INTEGER_WRAPS := -Wl,--wrap=__muldi3,--wrap=__divdi3,--wrap=__moddi3,--wrap=__udivdi3,--wrap=__umoddi3
 FLOAT_WRAPS := -Wl,--wrap=__floatsisf,--wrap=__floatunsisf,--wrap=__fixsfsi,--wrap=__fixunssfsi,--wrap=__unordsf2
 AUDIO_LINK := $(BUILD_DIR)/mcp/audio-link/mcp.ld
@@ -62,6 +63,9 @@ test-mcp-pcm:
 test-mcp-audio test-mcp-mp3: $(PGZ_FILES)
 	PYTHONDONTWRITEBYTECODE=1 unshare -Urn sh -c 'ip link set lo up && exec python3 tests/mcp/audio.py "$$@"' sh "$(BUILD_DIR)" $(if $(filter test-mcp-mp3,$@),--mp3)
 
+test-mcp-network: $(PGZ_FILES)
+	PYTHONDONTWRITEBYTECODE=1 python3 tests/mcp/network.py "$(BUILD_DIR)"
+
 $(BUILD_DIR)/mcp/%.o: %.c Makefile
 	@mkdir -p "$(@D)"
 	"$(CC)" $(CPPFLAGS) $(CFLAGS) $(MCP_CFLAGS) -c "$<" -o "$@"
@@ -86,6 +90,10 @@ $(AUDIO_CACHE): mcp/AudioCache.S Makefile
 	@mkdir -p "$(@D)"
 	"$(CC)" -m68040 -c "$<" -o "$@"
 
+$(NETWORK_TRAP): mcp/NetworkTrap.S Makefile
+	@mkdir -p "$(@D)"
+	"$(CC)" -m68040 -c "$<" -o "$@"
+
 $(AUDIO_LINK): scripts/pcm_link.py $(subst $(mcp_space),\ ,$(SDK_LINK_SCRIPT))
 	@mkdir -p "$(@D)"
 	python3 "$<" "$(SDK_LINK_SCRIPT)" "$@"
@@ -104,7 +112,7 @@ manual:
 $(BUILD_DIR)/mcp-gen2.elf: $(MP3_OBJECT)
 $(PGZ_FILES): MCP_PGZ_FLAGS := --address-bits 32
 
-$(ELF_FILES): $(BUILD_DIR)/mcp-%.elf: $(BUILD_DIR)/mcp/Main-%.o $(BUILD_DIR)/mcp/Audio-%.o $(AUDIO_CACHE) $(INTEGER_MATH) $(BUILD_DIR)/mcp/GraphicsHW-%.o $(BUILD_DIR)/mcp/graphics-link-%/mcp.ld $(COMMON_OBJECTS) Makefile
+$(ELF_FILES): $(BUILD_DIR)/mcp-%.elf: $(BUILD_DIR)/mcp/Main-%.o $(BUILD_DIR)/mcp/Audio-%.o $(AUDIO_CACHE) $(INTEGER_MATH) $(NETWORK_TRAP) $(BUILD_DIR)/mcp/GraphicsHW-%.o $(BUILD_DIR)/mcp/graphics-link-%/mcp.ld $(COMMON_OBJECTS) Makefile
 	"$(CC)" $(MCP_ARCH) --specs="$(SDK)/m68k-elf/lib/mcp.specs" \
 	    -B "$(abspath $(BUILD_DIR)/mcp/graphics-link-$*)/" $(LDFLAGS) $(INTEGER_WRAPS) $(FLOAT_WRAPS) -Wl,-Map,"$(@:.elf=.map)" -o "$@" $(filter %.o,$^) -lm
 

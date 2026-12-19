@@ -10,7 +10,7 @@
 
 static struct basic_file {
     FILE *stream;
-    int writable, serial;
+    int writable, serial, net;
 } files[MAXOPENFILES];
 enum { PROGRAM_FILES = 8 };
 static FILE *program_files[PROGRAM_FILES];
@@ -155,15 +155,41 @@ static struct basic_file *file_slot(long long number)
 static FILE *file_stream(long long number)
 {
     struct basic_file *slot = file_slot(number);
-    if (slot->serial) error("Operation requires a disk file");
+    if (slot->serial || slot->net) error("Operation requires a disk file");
     if (!slot->stream) error("File number is not open");
     return slot->stream;
+}
+
+int McpFileIsNet(int fnbr)
+{
+    if (fnbr < 1 || fnbr > MAXOPENFILES) return 0;
+    return files[fnbr - 1].net != 0;
+}
+
+int McpFileAllocNetSlot(void)
+{
+    for (int i = 0; i < MAXOPENFILES; i++) {
+        if (!files[i].stream && !files[i].serial && !files[i].net) {
+            files[i].net = i + 1;
+            return i + 1;
+        }
+    }
+    return -1;
+}
+
+void McpFileClearNetSlot(int fnbr)
+{
+    if (fnbr < 1 || fnbr > MAXOPENFILES) return;
+    if (files[fnbr - 1].net) {
+        files[fnbr - 1] = (struct basic_file){0};
+    }
 }
 
 static int close_slot(struct basic_file *slot)
 {
     int success = true;
-    if (slot->serial) success = McpSerialClose(slot->serial);
+    if (slot->net) success = McpNetClose(slot->net);
+    else if (slot->serial) success = McpSerialClose(slot->serial);
     else if (slot->stream) success = fclose(slot->stream) != EOF;
     *slot = (struct basic_file){0};
     return success;
@@ -172,6 +198,7 @@ static int close_slot(struct basic_file *slot)
 void CloseAllFiles(void)
 {
     for (int i = 0; i < MAXOPENFILES; i++) close_slot(&files[i]);
+    McpNetCloseAll();
     McpCloseDirectorySearch();
 }
 
@@ -192,8 +219,9 @@ void McpCancelCopy(void)
 int MMfgetc(int fnbr)
 {
     if (!fnbr) return MMgetchar();
-    int serial = file_slot(fnbr)->serial;
-    if (serial) return McpSerialRead(serial);
+    struct basic_file *slot = file_slot(fnbr);
+    if (slot->net) return McpNetReadByte(slot->net);
+    if (slot->serial) return McpSerialRead(slot->serial);
     FILE *file = file_stream(fnbr);
     int c = fgetc(file);
     if (c == EOF && ferror(file)) error("File read failed");
@@ -203,8 +231,9 @@ int MMfgetc(int fnbr)
 char MMfputc(char c, int fnbr)
 {
     if (!fnbr) return MMputchar(c);
-    int serial = file_slot(fnbr)->serial;
-    if (serial) McpSerialWrite(serial, (unsigned char)c);
+    struct basic_file *slot = file_slot(fnbr);
+    if (slot->net) McpNetWriteByte(slot->net, (unsigned char)c);
+    else if (slot->serial) McpSerialWrite(slot->serial, (unsigned char)c);
     else if (fputc((unsigned char)c, file_stream(fnbr)) == EOF)
         error("File write failed");
     return c;
@@ -213,8 +242,9 @@ char MMfputc(char c, int fnbr)
 int MMfeof(int fnbr)
 {
     if (!fnbr) return false;
-    int serial = file_slot(fnbr)->serial;
-    if (serial) return McpSerialAvailable(serial) == 0;
+    struct basic_file *slot = file_slot(fnbr);
+    if (slot->net) return McpNetEof(slot->net);
+    if (slot->serial) return McpSerialAvailable(slot->serial) == 0;
     int c = MMfgetc(fnbr);
     if (c == EOF) return true;
     ungetc(c, file_stream(fnbr));
@@ -264,6 +294,10 @@ static int read_line(FILE *file, int serial, char *line)
 
 void MMgetline(int fnbr, char *line)
 {
+    if (fnbr && file_slot(fnbr)->net) {
+        McpNetReadLine(fnbr, line);
+        return;
+    }
     int serial = fnbr ? file_slot(fnbr)->serial : 0;
     read_line(fnbr && !serial ? file_stream(fnbr) : NULL, serial, line);
 }
@@ -512,10 +546,22 @@ void cmd_open(void)
     if (!serial && (argc != 5 || *argv[1] != tokenFOR || *argv[3] != tokenAS)) error("Syntax");
     char *number = argv[serial ? 2 : 4];
     if (*number == '#') number++;
-    struct basic_file *slot = file_slot(getinteger(number));
-    if (slot->stream || slot->serial) error("File number is already open");
+    long long fnbr = getinteger(number);
+    struct basic_file *slot = file_slot(fnbr);
+    if (slot->stream || slot->serial || slot->net) error("File number is already open");
     if (serial) {
         slot->serial = McpSerialOpen(getCstring(argv[0]));
+        return;
+    }
+
+    char *spec = getCstring(argv[0]);
+    if (!strncasecmp(spec, "tcp:", 4) || !strncasecmp(spec, "udp:", 4)) {
+        if (strcasecmp(argv[2], "RANDOM") &&
+            strcasecmp(argv[2], "INPUT") &&
+            strcasecmp(argv[2], "OUTPUT"))
+            error("Invalid file access mode");
+        McpNetOpen((int)fnbr, spec);
+        slot->net = (int)fnbr;
         return;
     }
 
@@ -525,7 +571,7 @@ void cmd_open(void)
     else if (!strcasecmp(argv[2], "APPEND")) mode = "ab";
     else error("Invalid file access mode");
 
-    slot->stream = open_stream(getCstring(argv[0]), mode);
+    slot->stream = open_stream(spec, mode);
     slot->writable = *mode != 'r';
 }
 
@@ -537,7 +583,7 @@ void cmd_close(void)
         char *number = argv[i];
         if (*number == '#') number++;
         struct basic_file *slot = file_slot(getinteger(number));
-        if (!slot->stream && !slot->serial) error("File number is not open");
+        if (!slot->stream && !slot->serial && !slot->net) error("File number is not open");
         int serial = slot->serial;
         if (!close_slot(slot)) error(serial ? "Serial transmit timed out" : "File close failed");
     }
@@ -546,7 +592,12 @@ void cmd_close(void)
 void fun_eof(void)
 {
     if (*ep == '#') ep++;
-    iret = MMfeof(getint(ep, 1, MAXOPENFILES)) ? -1 : 0;
+    int number = getint(ep, 1, MAXOPENFILES);
+    if (file_slot(number)->net) {
+        iret = McpNetEof(number) ? 1 : 0;
+    } else {
+        iret = MMfeof(number) ? -1 : 0;
+    }
     targ = T_INT;
 }
 
@@ -559,6 +610,10 @@ int McpFileNumber(char *expression)
 void McpReadBytes(int number, unsigned char *data, size_t size, int32_t *received)
 {
     struct basic_file *slot = number ? file_slot(number) : NULL;
+    if (slot && slot->net) {
+        McpNetReadBytes(slot->net, data, size, received);
+        return;
+    }
     if (slot && !slot->serial) {
         if (!slot->stream) error("File number is not open");
         if (slot->writable) error("File is not open for input");
@@ -589,6 +644,10 @@ void McpReadBytes(int number, unsigned char *data, size_t size, int32_t *receive
 void McpWriteBytes(int number, const unsigned char *data, size_t size)
 {
     struct basic_file *slot = number ? file_slot(number) : NULL;
+    if (slot && slot->net) {
+        McpNetWriteBytes(slot->net, data, size);
+        return;
+    }
     if (slot && !slot->serial) {
         if (!slot->stream) error("File number is not open");
         if (!slot->writable) error("File is not open for output");
@@ -626,9 +685,11 @@ void fun_loc(void)
 {
     int number = McpFileNumber(ep);
     if (number) {
-        int serial = file_slot(number)->serial;
-        if (serial) {
-            iret = McpSerialAvailable(serial);
+        struct basic_file *slot = file_slot(number);
+        if (slot->net) {
+            iret = McpNetLoc(slot->net);
+        } else if (slot->serial) {
+            iret = McpSerialAvailable(slot->serial);
         } else {
             long position = ftell(file_stream(number));
             if (position < 0) error("Cannot read file position");
@@ -645,7 +706,7 @@ void fun_lof(void)
 {
     int number = McpFileNumber(ep);
     iret = 0;
-    if (number && !file_slot(number)->serial) {
+    if (number && !file_slot(number)->serial && !file_slot(number)->net) {
         FILE *file = file_stream(number);
         struct stat info;
         if ((file_slot(number)->writable && fflush(file) == EOF) ||

@@ -109,8 +109,8 @@ PRINT "report"
 RETURN
 ~ Prints `report`, then `back`.
 
-@ C ON | ON index GOTO target [, ...]; ON index GOSUB target [, ...]; ON ERROR mode | Choose a branch or set error handling.
-For a branch list, indexes start at 1. Zero and indexes beyond the list continue with the next statement. `GOSUB` records a return address. `ON ERROR` is the other form. `ABORT` stops on errors, `IGNORE` keeps running, `SKIP [n]` tolerates errors for the next n statements including the failing statement, and `CLEAR` clears the stored error while retaining the current policy.
+@ C ON | ON index GOTO target [, ...]; ON index GOSUB target [, ...]; ON ERROR mode; ON SOCKET #n, handler | Choose a branch, set error handling or bind a socket interrupt.
+For a branch list, indexes start at 1. Zero and indexes beyond the list continue with the next statement. `GOSUB` records a return address. `ON ERROR` sets the error policy: `ABORT` stops on errors, `IGNORE` keeps running, `SKIP [n]` tolerates errors for the next n statements including the failing statement, and `CLEAR` clears the stored error while retaining the current policy. `ON SOCKET #n, handler` registers a cooperative event handler for an open TCP or UDP socket channel, and `ON SOCKET #n, 0` disables it; see [Networking](#networking).
 = Branch list
 ON 2 GOSUB north, south
 END
@@ -257,7 +257,7 @@ RMDIR "SCRATCH"
 
 @@ text-io | Console input and output
 @ C PRINT | PRINT [#n,] [expression [;|, ...]]; ? expression | Display text or write to an output number.
-Use a semicolon to join items or suppress the final newline. A comma advances to the next print column group. `PRINT` with no items writes a newline. With an open file or UART number, bytes go to that stream. Use `?` as the prompt shorthand.
+Use a semicolon to join items or suppress the final newline. A comma advances to the next print column group. `PRINT` with no items writes a newline. With an open file, UART or network channel number, bytes go to that stream (each `PRINT #n` on a UDP socket transmits one atomic datagram; see [Networking](#networking)). Use `?` as the prompt shorthand.
 = Example
 PRINT "Count="; 3
 PRINT "left", "right"
@@ -267,7 +267,7 @@ PRINT "b"
 ~ The last two text writes appear as `ab` on one line. The shorthand prints 42.
 
 @ C INPUT | INPUT ["prompt" ,|;] variable [, ...]; INPUT #n, variable [, ...] | Read a line and split it into fields.
-The prompt is a quoted literal. A semicolon after it adds a question mark. On input, commas separate fields, and quotes keep commas inside a string field. BASIC converts numeric fields to the corresponding variable types. Use an open readable stream for the numbered form.
+The prompt is a quoted literal. A semicolon after it adds a question mark. On input, commas separate fields, and quotes keep commas inside a string field. BASIC converts numeric fields to the corresponding variable types. Use an open readable file, UART, TCP stream or UDP socket for the numbered form (on UDP, reads from the next datagram and updates `PEER$(#n)`).
 = Interactive example
 INPUT "Name, quantity"; name$, count%
 PRINT name$; " "; count%
@@ -276,7 +276,7 @@ PRINT name$; " "; count%
 INPUT #1, name$, count%
 
 @ C LINE INPUT | LINE INPUT [prompt$ ,|;] variable$; LINE INPUT #n, variable$ | Read a complete line as text.
-Commas in the received line remain part of the string. The optional prompt is a string expression. BASIC discards the line ending. The destination must be a string large enough for the line. The numbered form reads from a disk file or UART.
+Commas in the received line remain part of the string. The optional prompt is a string expression. BASIC discards the line ending. The destination must be a string large enough for the line. The numbered form reads from a disk file, UART, TCP stream or UDP datagram (updating `PEER$(#n)` on UDP).
 = Interactive example
 LINE INPUT "Enter a line: ", line$
 PRINT line$
@@ -316,8 +316,8 @@ PRINT column%
 ~ If the first print starts at column 1, the saved result is 4.
 
 @@ numbered-streams | Opening, positioning and closing streams
-@ C OPEN | OPEN file$ FOR mode AS #n; OPEN serial$ AS #n | Assign a disk file or UART to a BASIC number.
-Use `INPUT` for a file to read, `OUTPUT` to create or truncate, and `APPEND` to keep existing bytes and write at the end. BASIC file numbers are 1 through 10. The UART form takes a string such as `"COM2: baud=9600 parity=N data=8 stop=1"`. See the [board mapping and serial settings](#uart).
+@ C OPEN | OPEN file$ FOR mode AS #n; OPEN serial$ AS #n; OPEN net$ FOR mode AS #n | Assign a disk file, UART or TCP/UDP socket to a BASIC number.
+Use `INPUT` for a file to read, `OUTPUT` to create or truncate, and `APPEND` to keep existing bytes and write at the end. BASIC file numbers are 1 through 10. The UART form takes a string such as `"COM2: baud=9600 parity=N data=8 stop=1"`; see [board mapping and serial settings](#uart). For IPv4 sockets on Gen1 MCP, use `"tcp:..."` or `"udp:..."` with `RANDOM`, `INPUT` or `OUTPUT`; see [Networking](#networking).
 = Example
 OPEN "READINGS.TXT" FOR OUTPUT AS #1
 PRINT #1, "north,12"
@@ -327,8 +327,8 @@ LINE INPUT #1, line$
 PRINT line$
 CLOSE #1
 
-@ C CLOSE | CLOSE #n [, #n ...] | Release open BASIC files or UARTs.
-Closing a writable file flushes pending output and releases the number. Do this before opening another file with the same number.
+@ C CLOSE | CLOSE #n [, #n ...] | Release open BASIC files, UARTs or network sockets.
+Closing a writable file flushes pending output and releases the number. Closing a TCP or UDP socket releases the port immediately and clears any `ON SOCKET` handler on that channel. Do this before opening another stream with the same number.
 = Example
 OPEN "A.TXT" FOR OUTPUT AS #1
 OPEN "B.TXT" FOR OUTPUT AS #2
@@ -344,21 +344,21 @@ CLOSE #1
 ~ The bytes at positions 7 and 8 print as `12`.
 
 @ F INPUT$ | INPUT$(count, #n) | Read up to count raw bytes.
-Count is 1 through 255. The result can contain zero bytes. Disk reads stop at EOF. For a UART or console number 0, the call takes currently available bytes. Check `LEN` to learn how many arrived.
+Count is 1 through 255. The result can contain zero bytes. Disk reads stop at EOF. For a UART, console number 0, or TCP stream, the call returns currently available bytes immediately without blocking. On a UDP socket, it dequeues one datagram, updates `PEER$(#n)`, returns up to `count` bytes and discards any remaining bytes in that datagram. Check `LEN` to learn how many arrived.
 = Example with an open binary input file
 part$ = INPUT$(32, #1)
 PRINT LEN(part$)
 
-@ F EOF | EOF(#n) | Check whether a read can get another byte.
-For a disk input file, -1 means EOF and 0 means data remains. For a UART, -1 means its receive queue is empty now. Use this before line input or check the actual count from `INPUT$`.
+@ F EOF | EOF(#n) | Check whether a read can get another byte or a TCP stream closed.
+For a disk input file, -1 means EOF and 0 means data remains. For a UART, -1 means its receive queue is empty now. For a TCP stream, `0` means open or connecting and `1` means disconnected (with 0 unread bytes left) or a failed/timed-out `NONBLOCK` connect. TCP listeners and UDP sockets always return `0` while open.
 = Example with an open text input file
 DO WHILE EOF(#1) = 0
   LINE INPUT #1, line$
   PRINT line$
 LOOP
 
-@ F LOC | LOC(#n) | Return a file position or queued byte count.
-An open disk file returns its one-based next-byte position. A UART returns the number of buffered receive bytes. Number 0 queries pending console bytes. A nonempty serial queue does not imply a complete line has arrived.
+@ F LOC | LOC(#n) | Return a file position, queued byte count or socket readiness.
+An open disk file returns its one-based next-byte position. A UART or TCP stream returns the number of buffered receive bytes. A TCP listener returns `1` when a client is waiting for `ACCEPT(#n)` and `0` otherwise. A UDP socket returns the byte size of the next queued datagram, or `0` if none are waiting. Number 0 queries pending console bytes. None of these calls block.
 = Example with an open disk file
 SEEK #1, 4
 PRINT LOC(#1)
@@ -366,7 +366,7 @@ PRINT LOC(#1)
 PRINT LOC(0)
 
 @ F LOF | LOF(#n) | Return the length of an open disk file in bytes.
-For a writable file, BASIC flushes pending output before querying its length. Number 0 and UARTs return zero. For queued serial bytes, use `LOC` instead.
+For a writable file, BASIC flushes pending output before querying its length. Number 0, UARTs and network sockets return zero. For queued serial or socket data, use `LOC` instead.
 = Example
 OPEN "SIZE.TXT" FOR OUTPUT AS #1
 PRINT #1, "ABC";

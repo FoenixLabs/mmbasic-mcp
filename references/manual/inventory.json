@@ -110,7 +110,8 @@
     "WAIT VBLANK": "cmd_wait_vblank",
     "TILEMAP": "cmd_tilemap",
     "LAYER": "cmd_layer",
-    "SPRITE": "cmd_sprite"
+    "SPRITE": "cmd_sprite",
+    "PEER$": "cmd_peer"
   },
   "token": {
     "ACOS": "fun_acos",
@@ -199,6 +200,9 @@
     "PIXEL": "fun_pixel",
     "PIXELINDEX": "fun_pixelindex",
     "SPRITE": "fun_sprite",
-    "KEYDOWN": "fun_keydown"
+    "KEYDOWN": "fun_keydown",
+    "ACCEPT": "fun_accept",
+    "PEER$": "fun_peer",
+    "MM.SOCKET%": "fun_socket"
   }
 }
