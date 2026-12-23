@@ -120,8 +120,8 @@ if [ -z "$REMOTE_URL" ]; then
   exit 1
 fi
 
-echo "Fetching '${REMOTE}/master' and tags..."
-git fetch "$REMOTE" master --tags
+echo "Fetching '${REMOTE}/master' and version tags..."
+git fetch "$REMOTE" master "refs/tags/v*:refs/tags/v*"
 
 LOCAL_SHA="$(git rev-parse HEAD)"
 REMOTE_SHA="$(git rev-parse "${REMOTE}/master")"
