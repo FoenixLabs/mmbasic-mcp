@@ -15,6 +15,14 @@ To build just the interpreters, run `make build/mcp-gen1/basic.pgz build/mcp-gen
 
 Build and documentation helper tools live in [scripts](scripts/). Reference documents (hardware/OS manuals) and the source files for the generated language reference PDF live in [references](references/README.md). To regenerate the language reference PDF after editing `references/manual/`, run `npm --prefix scripts install && make manual`.
 
+### Automated builds and releases
+
+[Build and Release MCP Targets](.github/workflows/release.yml) builds both `mcp-gen1` and `mcp-gen2` distribution ZIPs in GitHub Actions using the cached Foenix MCP SDK (`toolchain-mcp-sdk-15.2.0` release asset):
+
+- **Pull requests to `master`:** builds both targets and uploads workflow artifacts.
+- **Pushes and merges to `master`:** updates the rolling `dev` pre-release with `mmbasic-mcp-gen1.zip`, `mmbasic-mcp-gen2.zip`, and `SHA256SUMS.txt`.
+- **Versioned releases (`v*` tags):** run `scripts/release.sh <version>` (for example `scripts/release.sh 1.0.0`, or `--dry-run` to preview) from a clean, up-to-date `master` branch to create and push an annotated `vX.Y.Z` tag, which triggers GitHub Actions to publish the versioned GitHub Release.
+
 When documenting a new command or function, add its syntax to the relevant summary table, then follow the table with detailed usage and a runnable BASIC example.
 
 Extract `basic.pgz` from the ZIP for your board and copy it to a FAT volume mounted by MCP. If you keep both builds on one volume, put them in separate directories. Select **Foenix/MCP** in the multiboot menu, switch to the directory containing the PGZ, and enter its filename at the MCP prompt.
