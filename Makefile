@@ -121,11 +121,11 @@ $(PGZ_FILES): $(BUILD_DIR)/%/basic.pgz: $(BUILD_DIR)/%.elf
 	@mkdir -p "$(@D)"
 	"$(PGZ)" $(MCP_PGZ_FLAGS) "$<" "$@"
 
-$(ZIP_FILES): $(BUILD_DIR)/mmbasic-%.zip: $(BUILD_DIR)/%/basic.pgz $(LANGUAGE_REFERENCE) $(SAMPLE_FILES) Makefile
+$(ZIP_FILES): $(BUILD_DIR)/mmbasic-%.zip: $(BUILD_DIR)/%/basic.pgz $(LANGUAGE_REFERENCE) LICENSE $(SAMPLE_FILES) Makefile
 	@set -e; \
 	dir=$$(mktemp -d "$(@D)/.mmbasic-zip.XXXXXX"); \
 	trap 'rm -rf "$$dir"' EXIT; \
-	python3 -c 'import os, sys, zipfile; out, pgz, pdf, *files = sys.argv[1:]; z = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED); z.write(pgz, os.path.basename(pgz)); z.write(pdf, os.path.basename(pdf)); [z.write(f, f) for f in files]; z.close()' "$$dir/$(@F)" "$<" "$(LANGUAGE_REFERENCE)" $(SAMPLE_FILES); \
+	python3 -c 'import os, sys, zipfile; out, pgz, pdf, *files = sys.argv[1:]; z = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED); z.write(pgz, os.path.basename(pgz)); z.write(pdf, os.path.basename(pdf)); [z.write(f, f) for f in files]; z.close()' "$$dir/$(@F)" "$<" "$(LANGUAGE_REFERENCE)" LICENSE $(SAMPLE_FILES); \
 	mv "$$dir/$(@F)" "$@"
 
 -include $(COMMON_OBJECTS:.o=.d) $(MAIN_OBJECTS:.o=.d) $(AUDIO_OBJECTS:.o=.d) $(MP3_OBJECT:.o=.d) $(GFX_OBJECTS:.o=.d)

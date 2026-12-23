@@ -1,0 +1,406 @@
+MMBasic for Foenix/MCP — Mixed-License Repository
+=================================================
+
+This repository contains software, sample programs, documentation, and
+third-party components distributed under different licenses. Each component is
+governed by the license terms specified below and in its individual source file
+headers.
+
+For the Foenix/MCP binary builds (`mcp-gen1` and `mcp-gen2`), only `Version.h`,
+`MMBasic/`, `DOS/Source/Memory.c`, and `mcp/` are compiled and linked. The
+remaining legacy files in `DOS/`, `Micromite/`, and `Fonts/` are retained from
+the upstream MMBasic 5.05.05 source tree and are not compiled into the
+Foenix/MCP binaries.
+
+
+Summary by Path
+---------------
+
+- `mcp/` (excluding `mcp/PngDecode.c`, `mcp/PngDecode.h`, `mcp/hxcmod.c`,
+  `mcp/hxcmod.h`), `samples/`, and original Foenix/MCP build/test tooling
+  (`Makefile`, `scripts/`, `tests/mcp/`):
+    5-Clause BSD-Style License (Copyright (c) 2026-2027 Jesus Garcia)
+
+- `mcp/PngDecode.c`, `mcp/PngDecode.h` (uPNG):
+    zlib-style License (Copyright (c) 2005-2010 Lode Vandevenne;
+    Copyright (c) 2010 Sean Middleditch)
+
+- `mcp/hxcmod.c`, `mcp/hxcmod.h` (HxCMOD):
+    Permissive License (Written by Jean-Francois Del Nero)
+
+- `Version.h`, `MMBasic/`, `DOS/Source/`, and most of `Micromite/`:
+    MMBasic 5-Clause BSD-Style License
+    (Copyright (c) 2021 Geoff Graham, Peter Mather)
+
+- Embedded / upstream third-party components in `MMBasic/`, `DOS/`,
+  `Micromite/`, `Fonts/`, and `references/`:
+    See Sections 4 and 5 below for individual licenses and notices.
+
+
+===============================================================================
+1. Foenix/MCP Port and Samples — 5-Clause BSD-Style License
+===============================================================================
+
+Applies to all original code and assets in:
+  - `mcp/` (except `mcp/PngDecode.c`, `mcp/PngDecode.h`, `mcp/hxcmod.c`,
+    and `mcp/hxcmod.h`, which remain under their respective licenses in
+    Section 2)
+  - `samples/` (including `samples/tetris/`)
+  - Original Foenix/MCP build scripts and tests (`Makefile`, `scripts/`,
+    `tests/mcp/`, excluding third-party packages referenced in
+    `scripts/package-lock.json`)
+
+<COPYRIGHT HOLDER>  Jesus Garcia
+Copyright (c) 2026-2027, Jesus Garcia. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+3. The name MMBasic be used when referring to the interpreter in any
+   documentation and promotional material and the original copyright message
+   be displayed on the console at startup (additional copyright messages may
+   be added).
+4. All advertising materials mentioning features or use of this software must
+   display the following acknowledgement: This product includes software
+   developed by Jesus Garcia.
+5. Neither the name of Jesus Garcia nor the names of its contributors may be
+   used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY JESUS GARCIA AS IS AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO
+EVENT SHALL JESUS GARCIA BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+===============================================================================
+2. Third-Party Components in `mcp/`
+===============================================================================
+
+2.1 uPNG (`mcp/PngDecode.c`, `mcp/PngDecode.h`)
+-----------------------------------------------
+
+uPNG -- derived from LodePNG version 20100808
+Copyright (c) 2005-2010 Lode Vandevenne
+Copyright (c) 2010 Sean Middleditch
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source
+     distribution.
+
+
+2.2 HxCMOD (`mcp/hxcmod.c`, `mcp/hxcmod.h`)
+-------------------------------------------
+
+Written by: Jean-Francois DEL NERO (http://hxc2001.free.fr)
+
+You are free to do what you want with this code.
+A credit is always appreciated if you include it into your prod :)
+
+Note from `mcp/hxcmod.c`: This file includes some parts of the
+Noisetracker/Soundtracker/Protracker Module Format documentation written by
+Andrew Scott (Adrenalin Software) (`modformat.txt`).
+
+
+===============================================================================
+3. MMBasic Core, DOS, and Micromite Sources — MMBasic BSD-Style License
+===============================================================================
+
+Applies to:
+  - `Version.h`
+  - `MMBasic/` (`Bytecode.c`, `Bytecode.h`, `Commands.c`, `Commands.h`,
+    `Functions.c`, `Functions.h`, `MMBasic.c`, `MMBasic.h`,
+    `MMBasic_Includes.h`, `Operators.c`, `Operators.h`, `VM.c`;
+    see Section 4.1 for embedded `strncasecmp` in `MMBasic/MMBasic.c`)
+  - `DOS/Source/` (all C and header files; see Section 4.2 for `DOS/README.txt`)
+  - `Micromite/` (`Hardware_Commands.h`, `Hardware_Includes.h`, `Main.c`,
+    `Main.h`, and source files under `Micromite/General/`, `Micromite/MX170/`,
+    and `Micromite/MX470/`, except the files listed separately in Section 4)
+
+<COPYRIGHT HOLDERS>  Geoff Graham, Peter Mather
+Copyright (c) 2021, <COPYRIGHT HOLDERS> All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+3. The name MMBasic be used when referring to the interpreter in any
+   documentation and promotional material and the original copyright message
+   be displayed on the console at startup (additional copyright messages may
+   be added).
+4. All advertising materials mentioning features or use of this software must
+   display the following acknowledgement: This product includes software
+   developed by the <copyright holder>.
+5. Neither the name of the <copyright holder> nor the names of its
+   contributors may be used to endorse or promote products derived from this
+   software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY <COPYRIGHT HOLDERS> AS IS AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO
+EVENT SHALL <COPYRIGHT HOLDERS> BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+===============================================================================
+4. Other Notices and Third-Party Components in `MMBasic/`, `DOS/`,
+   `Micromite/`, and `Fonts/`
+===============================================================================
+
+4.1 `strncasecmp` in `MMBasic/MMBasic.c`
+----------------------------------------
+
+Source code for the "strncasecmp" library routine embedded in
+`MMBasic/MMBasic.c`:
+
+Copyright (c) 1988-1993 The Regents of the University of California.
+Copyright (c) 1995-1996 Sun Microsystems, Inc.
+
+See the Tcl/BSD "license.terms" notice in `MMBasic/MMBasic.c`.
+
+
+4.2 `DOS/README.txt` and `Micromite/General/MM_Custom.{c,h}`
+------------------------------------------------------------
+
+`DOS/README.txt` carries an earlier upstream notice:
+
+Copyright 2011 - 2018 Geoff Graham. All Rights Reserved.
+This file and modified versions of this file are supplied to specific
+individuals or organisations under the provisions stated in `DOS/README.txt`
+(no redistribution without written permission; provided without warranty).
+
+`Micromite/General/MM_Custom.c` and `Micromite/General/MM_Custom.h` carry the
+copyright notice:
+
+Copyright 2011 - 2021 Geoff Graham. All Rights Reserved.
+
+
+4.3 I2C Support (`Micromite/General/I2C.c`, `Micromite/General/I2C.h`)
+----------------------------------------------------------------------
+
+BSD 2-Clause License
+
+Copyright 2011 Gerard Sexton
+Copyright 2011-2020 Geoff Graham
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+4.4 One-Wire Support (`Micromite/General/Onewire.c`, `Micromite/General/Onewire.h`)
+-----------------------------------------------------------------------------------
+
+The one-wire support is based on code from Dallas Semiconductor Corporation:
+
+Copyright (C) 1999-2006 Dallas Semiconductor Corporation,
+All Rights Reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to
+deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+DALLAS SEMICONDUCTOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Modifications:
+  Copyright 2012 Gerard Sexton
+  Copyright 2012-2020 Geoff Graham
+
+
+4.5 XModem Attribution (`Micromite/MX170/XModem.c`, `Micromite/MX470/XModem.c`)
+-------------------------------------------------------------------------------
+
+These files carry the MMBasic BSD-Style License (Section 3) and note that the
+XModem protocol implementation is derived from the work of Georges Menie
+(www.menie.org), Copyright 2001-2010 Georges Menie.
+
+
+4.6 FatFs (`Micromite/SDCard/` and `Micromite/SDCard/12c/`, excluding `HardwareProfile.h`)
+------------------------------------------------------------------------------------------
+
+Applies to `ff.c`, `ff.h`, `ffconf.h`, `integer.h`, `diskio.h`, `ccsbcs.c`,
+`mmc_pic32.c`, and the `12c/` files (`ff.c`, `ff.h`, `ffconf.h`, `integer.h`,
+`diskio.c`, `diskio.h`, `00readme.txt`, `00history.txt`):
+
+FatFs - Generic FAT file system module R0.12c
+Copyright (C) 2017, ChaN, all right reserved.
+
+FatFs module is an open source software. Redistribution and use of FatFs in
+source and binary forms, with or without modification, are permitted provided
+that the following condition is met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this condition and the following disclaimer.
+
+This software is provided by the copyright holder and contributors "AS IS"
+and any warranties related to this software are DISCLAIMED.
+The copyright owner or contributors be NOT LIABLE for any damages caused
+by use of this software.
+
+Additional ChaN files (`mmc_pic32.c`, `diskio.h`, `ccsbcs.c`, `12c/diskio.c`)
+carry Copyright (C) 2014-2016, ChaN, all right reserved:
+  * This software is a free software and there is NO WARRANTY.
+  * No restriction on use. You can use, modify and redistribute it for
+    personal, non-profit or commercial products UNDER YOUR RESPONSIBILITY.
+  * Redistributions of source code must retain the above copyright notice.
+
+
+4.7 M-Stack USB Device Stack (`Micromite/USB/`)
+-----------------------------------------------
+
+Core stack files (`Micromite/USB/include/*.h`, `Micromite/USB/src/*.c`,
+`Micromite/USB/src/*.h`):
+
+Copyright (C) 2013-2014 Alan Ott <alan@signal11.us>
+Copyright (C) 2013-2014 Signal 11 Software
+
+M-Stack is free software: you can redistribute it and/or modify it under the
+terms of the GNU Lesser General Public License as published by the Free
+Software Foundation, version 3; or the Apache License, version 2.0 as
+published by the Apache Software Foundation. If you have purchased a
+commercial license for this software from Signal 11 Software, your commercial
+license supersedes the information in this header.
+
+M-Stack is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU Lesser General Public License
+(http://www.gnu.org/licenses/) or the Apache License, version 2.0
+(http://www.apache.org/licenses/) for more details.
+
+Configuration / demo files (`Micromite/USB/usb_config.h`,
+`Micromite/USB/usb_descriptors.c`, Alan Ott / Signal 11 Software, 2013):
+May be used by anyone for any purpose as a starting point for an application
+using M-Stack, distributed WITHOUT ANY WARRANTY; sections 7, 8, and 9 of the
+Apache License, version 2.0 apply (unless superseded by a commercial license
+from Signal 11 Software).
+
+
+4.8 Microchip Technology Software (`Micromite/ImageDecoders/`, `Micromite/SDCard/HardwareProfile.h`)
+----------------------------------------------------------------------------------------------------
+
+Applies to legacy PIC32 Micromite files (not compiled into Foenix/MCP builds):
+  - `Micromite/ImageDecoders/BmpDecoder.c`, `Micromite/ImageDecoders/BmpDecoder.h`
+  - `Micromite/ImageDecoders/GenericTypeDefs.h`
+  - `Micromite/SDCard/HardwareProfile.h`
+
+Copyright (c) 2008 Microchip Technology Inc. All rights reserved.
+
+These files are distributed under Microchip Technology Incorporated's Software
+License Agreement, which restricts use, modification, copying, and distribution
+solely to Microchip microcontroller / digital signal controller products, and
+provides the software "AS IS" without warranty. Refer to the full Software
+License Agreement header in each file for complete terms.
+
+
+4.9 Bitmap Font Headers (`Fonts/`)
+----------------------------------
+
+`Fonts/ArialNumFontPlus.h`, `Fonts/Hom_16x24_BLD.h`, `Fonts/Hom_16x24_LE.h`,
+`Fonts/Inconsola.h` (noted as adapted from
+http://www.rinkydinkelectronics.com/r_fonts.php), `Fonts/Misc_12x20_LE.h`, and
+`Fonts/X_8x13_LE.h` are bitmap font data tables retained from the upstream
+MMBasic/Micromite distribution and carry no individual license headers. They
+are not compiled into the Foenix/MCP builds.
+
+
+===============================================================================
+5. Documentation, Reference Manuals, and Bundled Fonts (`references/`, `output/`)
+===============================================================================
+
+5.1 MMBasic Language Reference Manual (`references/manual/`,
+    `output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf`)
+------------------------------------------------------------
+
+Adapted from *MMBasic Language Manual*, version 4.5, by Geoff Graham
+(Copyright 2011-2014), licensed under the Creative Commons
+Attribution-NonCommercial-ShareAlike 3.0 Australia License (CC BY-NC-SA 3.0 AU):
+  https://creativecommons.org/licenses/by-nc-sa/3.0/au/
+
+The Foenix/MCP edition is distributed under the same CC BY-NC-SA 3.0 AU
+license.
+
+
+5.2 Bundled Manual Fonts (`references/manual/fonts/`) — SIL OFL 1.1
+-------------------------------------------------------------------
+
+The TrueType fonts used to build the PDF language reference are licensed under
+the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL):
+
+  - `BarlowCondensed-Bold.ttf`:
+      Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+  - `IBMPlexSans.ttf`:
+      Copyright 2019 IBM Corp. All rights reserved.
+  - `JetBrainsMono.ttf`:
+      Copyright 2020 The JetBrains Mono Project Authors
+      (https://github.com/JetBrains/JetBrainsMono)
+
+
+5.3 Hardware and OS Reference PDFs (`references/hardware/`, `references/os/`)
+-----------------------------------------------------------------------------
+
+Foenix hardware reference manuals and Foenix/MCP OS manuals in
+`references/hardware/` and `references/os/` are third-party reference
+documents; copyright and licensing terms remain with their respective authors
+and publishers.
