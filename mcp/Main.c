@@ -37,7 +37,7 @@ int StartEditChar;
 unsigned char *CFunctionFlash, *CFunctionLibrary;
 char **FontTable;
 
-static unsigned char keys[16];
+static unsigned char keys[128];
 static unsigned int key_head, key_count;
 static int last_console_key;
 static uint32_t last_tick;
@@ -67,16 +67,32 @@ static int read_console_key(void)
 
 void CheckAbort(void)
 {
-    int key = McpKeyboardRaw() ? McpKeyboardPoll() : read_console_key();
-    if (key == BREAK_KEY) {
-        key_count = 0;
-        last_console_key = 0;
-        McpFileManagerInterrupt();
-        longjmp(mark, 1);
-    }
-    if (key > 0 && key_count < sizeof(keys)) {
-        keys[(key_head + key_count) % sizeof(keys)] = key;
-        key_count++;
+    if (McpKeyboardRaw()) {
+        int key = McpKeyboardPoll();
+        if (key == BREAK_KEY) {
+            key_count = 0;
+            last_console_key = 0;
+            McpFileManagerInterrupt();
+            longjmp(mark, 1);
+        }
+    } else {
+        /* Drain available console bytes together so multi-byte ANSI sequences
+           (e.g. ESC [ A) stay intact and never lose trailing bytes. */
+        for (int n = 0; n < 8; n++) {
+            int key = read_console_key();
+            if (key < 0) break;
+            if (key == BREAK_KEY) {
+                key_count = 0;
+                last_console_key = 0;
+                McpFileManagerInterrupt();
+                longjmp(mark, 1);
+            }
+            if (key > 0 && key_count < sizeof(keys)) {
+                keys[(key_head + key_count) % sizeof(keys)] = (unsigned char)key;
+                key_count++;
+            }
+            if (key_count >= sizeof(keys)) break;
+        }
     }
     McpSerialPoll();
     McpAudioPoll();

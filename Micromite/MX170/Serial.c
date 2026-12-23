@@ -1,25 +1,20 @@
-/***********************************************************************************************************************
-MMBasic
-
-Serial.c
-
-Handles the serial I/O  commands and functions in MMBasic..
-
-Copyright 2011 - 2021 Geoff Graham.  All Rights Reserved.
-
-This file and modified versions of this file are supplied to specific individuals or organisations under the following
-provisions:
-
-- This file, or any files that comprise the MMBasic source (modified or not), may not be distributed or copied to any other
-  person or organisation without written permission.
-
-- Object files (.o and .hex files) generated using this file (modified or not) may not be distributed or copied to any other
-  person or organisation without written permission.
-
-- This file is provided in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-************************************************************************************************************************/
+// <COPYRIGHT HOLDERS>  Geoff Graham, Peter Mather
+// Copyright (c) 2021, <COPYRIGHT HOLDERS> All rights reserved.
+// Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+// 1.    Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+// 2.    Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer
+//     in the documentation and/or other materials provided with the distribution.
+// 3.    The name MMBasic be used when referring to the interpreter in any documentation and promotional material and the original copyright message be displayed
+//     on the console at startup (additional copyright messages may be added).
+// 4.    All advertising materials mentioning features or use of this software must display the following acknowledgement: This product includes software developed
+//     by the <copyright holder>.
+// 5.    Neither the name of the <copyright holder> nor the names of its contributors may be used to endorse or promote products derived from this software
+//     without specific prior written permission.
+// THIS SOFTWARE IS PROVIDED BY <COPYRIGHT HOLDERS> AS IS AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+// OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDERS> BE LIABLE FOR ANY DIRECT,
+// INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 #include "../../Version.h"
@@ -213,7 +208,7 @@ void MIPS16 SerialOpen(char *spec) {
             mT5SetIntPriority(6);                                   // a high priority
             mT5ClearIntFlag();                                      // clear interrupt flag
            mT5IntEnable(1);                                         // enable interrupt
-       }  
+       }
 
        com2 = true;
     }
@@ -411,7 +406,7 @@ void __ISR( _TIMER_5_VECTOR, ipl6) T5Interrupt( void) {
                               if(i < 0) i += com2_buf_size;
                               if(i >= com2_ilevel) com_interrupt |= (1 << 2);
                           }
-                      } 
+                      }
                   }
               } else {
                   // we are receiving the start bit or a data bit - regardless, shift it into our byte
@@ -481,7 +476,7 @@ void __ISR(_UART2_VECTOR, ipl3) IntUART2Handler(void) {
                     if(i < 0) i += com1_buf_size;
                     if(i >= com1_ilevel) com_interrupt |= (1 << 1);
                 }
-            } 
+            }
         }
         INTClearFlag(INT_SOURCE_UART_RX(UART2));                    // Clear the RX interrupt Flag
     }
@@ -508,5 +503,3 @@ void __ISR(_UART2_VECTOR, ipl3) IntUART2Handler(void) {
         INTClearFlag(INT_SOURCE_UART_TX(UART2));                    // Clear the Tx interrupt Flag
     }
 }
-
-

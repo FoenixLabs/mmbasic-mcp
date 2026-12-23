@@ -1828,6 +1828,31 @@ END SUB
 
 This edition is based on *MMBasic Language Manual*, version 4.5, by Geoff Graham (copyright 2011-2014), licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Australia](https://creativecommons.org/licenses/by-nc-sa/3.0/au/). The Foenix/MCP edition rewrites the explanations, uses new examples, and replaces the original platform guidance with the two MCP ports. This edition is available under the same license.
 
+### MMBasic source code copyright notice
+
+The MMBasic 5.05.05 core source files carry the following copyright header, and the Foenix/MCP port prints `Copyright 2011-2021 Geoff Graham` and `Copyright 2026-2027 Jesus Garcia` at startup:
+
+~~~text
+MMBasic
+
+Copyright 2011 - 2021 Geoff Graham.  All Rights Reserved.
+
+This file and modified versions of this file are supplied to specific individuals or
+organisations under the following provisions:
+
+- This file, or any files that comprise the MMBasic source (modified or not), may not
+  be distributed or copied to any other person or organisation without written
+  permission.
+
+- Object files (.o and .hex files) generated using this file (modified or not) may not
+  be distributed or copied to any other person or organisation without written
+  permission.
+
+- This file is provided in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+  without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+  PURPOSE.
+~~~
+
 Rapid navigation is available from the [contents](#contents), [alphabetical index](#index), and PDF bookmarks.
 
 <!--page compatibility-->

@@ -16,7 +16,7 @@ enum {
     EFFECT_VOICE = 2, EFFECT_MASK = 1 << EFFECT_VOICE, VOICE_MASK = 3 | EFFECT_MASK,
     OUTPUT_RATE = 48000, SINE_FRAMES = 32,
     CACHE_LINE = 16, DMA_ALIGNMENT = 128, PCM_BYTES = 256 * 1024, MAX_FRAMES = PCM_BYTES / 4,
-    MOD_RING_FRAMES = 8192, REFILL_FRAMES = 2048, PREFETCH_GUARD = 256, MAX_TRACKS = 20
+    MOD_RING_FRAMES = 16384, REFILL_FRAMES = 2048, MOD_REFILL_FRAMES = 512, PREFETCH_GUARD = 256, MAX_TRACKS = 20
 };
 
 #if MCP_GENERATION == 1
@@ -708,7 +708,8 @@ static const char *service_stream(void)
     if (stream.refill == stream.refill_end) return NULL;
 
     uint32_t count = stream.refill_end - stream.refill;
-    if (count > REFILL_FRAMES) count = REFILL_FRAMES;
+    uint32_t limit = audio.mode == AUDIO_MOD ? MOD_REFILL_FRAMES : REFILL_FRAMES;
+    if (count > limit) count = limit;
     if (audio.mode == AUDIO_MOD) McpModuleRender(refill_pcm, count);
     else if (!McpWavRead(&wav, refill_pcm, count)) return "WAV stream read failed";
     position = *voice(0, V_POS);

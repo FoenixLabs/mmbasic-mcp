@@ -132,7 +132,7 @@ const cover = '<section class="sheet cover" id="cover"><div class="cover-content
   '<h1 class="cover-title">Language Reference</h1>' +
   '<p class="cover-description">A guide to writing, editing and running BASIC on the A2560K K25 and A2560Me, with syntax and worked examples for commands, functions and read-only values.</p>' +
   '<dl class="cover-meta"><dt>Document version</dt><dd>1.0</dd><dt>Language base</dt><dd>MMBasic 5.05.05</dd><dt>Date</dt><dd>2026-12-12</dd><dt>Build targets</dt><dd>mcp-gen1 · mcp-gen2</dd></dl>' +
-  '<p class="cover-credit">Foenix/MCP edition of the language reference. Adapted from Geoff Graham’s <em>MMBasic Language Manual</em>, version 4.5.</p></div></section>';
+  '<p class="cover-credit">Foenix/MCP edition of the language reference. Adapted from Geoff Graham’s <em>MMBasic Language Manual</em>, version 4.5.<br>Copyright 2011–2021 Geoff Graham. All Rights Reserved.<br>Foenix/MCP port Copyright 2026–2027 Jesus Garcia.</p></div></section>';
 const names = new Set(["command-index", "function-index"]);
 const pageIds = new Map();
 const num = letter => '<span class="num">' + h(letter) + "</span>";

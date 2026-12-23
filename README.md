@@ -9,7 +9,7 @@ Both ports are based on MMBasic 5.05.05 and use the MCP bytecode VM by default. 
 
 ## Build and run
 
-Run `make` to build and package both ports, or run `make mcp-gen1` or `make mcp-gen2` to build and package one. Each ZIP contains that port's `basic.pgz` and the language reference PDF at its root. The build also produces an ELF with debug symbols and a linker map for each target. GNU Make and Python 3 are required. The default SDK is `~/opt/mcp-sdk-gcc-15.2.0-linux-x86_64`. Use `make SDK=/path/to/mcp-sdk` for a different install. [Language reference PDF](output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf)
+Run `make` to build and package both ports, or run `make mcp-gen1` or `make mcp-gen2` to build and package one. Each ZIP contains that port's `basic.pgz` and the language reference PDF at its root, along with the `samples/` directory. The build also produces an ELF with debug symbols and a linker map for each target. GNU Make and Python 3 are required. The default SDK is `~/opt/mcp-sdk-gcc-15.2.0-linux-x86_64`. Use `make SDK=/path/to/mcp-sdk` for a different install. [Language reference PDF](output/pdf/MMBasic-Language-Reference-Foenix-MCP.pdf)
 
 To build just the interpreters, run `make build/mcp-gen1/basic.pgz build/mcp-gen2/basic.pgz`. These targets build from the port source and SDK alone. Sample projects are available in the repository. [Samples](samples/README.md)
 

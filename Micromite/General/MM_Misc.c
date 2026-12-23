@@ -1,26 +1,20 @@
-/***********************************************************************************************************************
-Micromite
-
-MM_Misc.c
-
-Handles all the miscellaneous commands and functions in MMBasic.  These are commands and functions that do not
-comfortably fit anywhere else.
-
-Copyright 2011 - 2021 Geoff Graham.  All Rights Reserved.
-
-This file and modified versions of this file are supplied to specific individuals or organisations under the following
-provisions:
-
-- This file, or any files that comprise the MMBasic source (modified or not), may not be distributed or copied to any other
-  person or organisation without written permission.
-
-- Object files (.o and .hex files) generated using this file (modified or not) may not be distributed or copied to any other
-  person or organisation without written permission.
-
-- This file is provided in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-
-************************************************************************************************************************/
+// <COPYRIGHT HOLDERS>  Geoff Graham, Peter Mather
+// Copyright (c) 2021, <COPYRIGHT HOLDERS> All rights reserved.
+// Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+// 1.    Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+// 2.    Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer
+//     in the documentation and/or other materials provided with the distribution.
+// 3.    The name MMBasic be used when referring to the interpreter in any documentation and promotional material and the original copyright message be displayed
+//     on the console at startup (additional copyright messages may be added).
+// 4.    All advertising materials mentioning features or use of this software must display the following acknowledgement: This product includes software developed
+//     by the <copyright holder>.
+// 5.    Neither the name of the <copyright holder> nor the names of its contributors may be used to endorse or promote products derived from this software
+//     without specific prior written permission.
+// THIS SOFTWARE IS PROVIDED BY <COPYRIGHT HOLDERS> AS IS AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+// OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDERS> BE LIABLE FOR ANY DIRECT,
+// INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+// OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "../../Version.h"
 
@@ -577,7 +571,7 @@ void MIPS16 cmd_cpu(void) {
         if(com2_baud) UARTSetDataRate(UART3, BusSpeed, com2_baud);  // reset COM2 baud rate
         if(com3_baud) UARTSetDataRate(UART4, BusSpeed, com3_baud);  // reset COM3 baud rate
         if(com4_baud) UARTSetDataRate(UART1, BusSpeed, com4_baud);  // reset COM4 baud rate
-        
+
 #endif
 
         if(com1_baud) UARTSetDataRate(UART2, BusSpeed, com1_baud);  // reset COM1 baud rate
@@ -659,7 +653,7 @@ void cmd_poke(void) {
         *(MMFLOAT *)(GetPokeAddr(p) &  0b11111111111111111111111111111100) = getnumber(argv[2]);
         return;
     }
-  
+
   if(argc != 5) error("Argument count");
 
     if(checkstring(argv[0], "VARTBL")) {
@@ -745,14 +739,14 @@ void fun_peek(void) {
         targ = T_INT;
         return;
         }
-  
+
       if((p = checkstring(argv[0], "INTEGER"))){
         if(argc != 1) error("Syntax");
         iret = *(unsigned int *)(GetPeekAddr(p) & 0b11111111111111111111111111111100);
         targ = T_INT;
         return;
     }
- 
+
     if((p = checkstring(argv[0], "FLOAT"))){
         if(argc != 1) error("Syntax");
         fret = *(MMFLOAT *)(GetPeekAddr(p) & 0b11111111111111111111111111111100);
@@ -802,7 +796,7 @@ void MIPS16 CrunchData(char **p, int c) {
         lastch = '\r';
         return;
     }
-        
+
     if(incomment) return;                                           // discard comments
     if(c == ' ' && lastch == '\r') return;                          // trim all spaces at the start of the line
     if(c == '"') inquotes = !inquotes;
@@ -831,12 +825,12 @@ void MIPS16 cmd_autosave(void) {
 
     if(CurrentLinePtr) error("Invalid in a program");
     if(*cmdline) {
-        if(toupper(*cmdline) == 'C') 
+        if(toupper(*cmdline) == 'C')
             crunch = true;
         else
             error("Unknown command");
     }
-    
+
     ClearProgram();                                                 // clear any leftovers from the previous program
     p = buf = GetTempMemory(EDIT_BUFFER_SIZE);
     CrunchData(&p, 0);                                              // initialise the crunch data subroutine
